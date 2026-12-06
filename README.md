@@ -1,8 +1,8 @@
 # OSSM M5 Remote
 
 A handheld remote for the [OSSM](https://github.com/KinkyMakers/OSSM-hardware) (and related
-ESP-controlled toys), built on an M5Stack Core2 or CoreS3 with four knobs, three buttons and a
-touch screen. It talks to the machine wirelessly over ESP-NOW: no cable, no app.
+ESP-controlled toys), built on an M5Stack Core2 or CoreS3 with four knobs (the outer two can be pressed), a key
+and a touch screen. It talks to the machine wirelessly over ESP-NOW: no cable, no app.
 
 ![The remote](image/remote.png?raw=true "Remote")
 
@@ -41,10 +41,10 @@ firmware does not offer them. The cable remote is not used with any of these.
 
 1. Switch on the OSSM.
 2. Switch on the remote. The start screen appears.
-3. Press **Connect** (left button). The Home screen opens; top left turns green **OSSM** as soon
+3. Press **Connect** (press the left knob, or tap it). The Home screen opens; top left turns green **OSSM** as soon
    as the machine answers.
 4. Turn **Speed**, **Depth** and **Stroke** up from 0 (start slow), then press **Start/Stop**
-   (middle button). The first start makes the machine find its zero point (homing); then it
+   (the key in the middle). The first start makes the machine find its zero point (homing); then it
    plays the pattern.
 5. Press **Start/Stop** again to stop.
 
@@ -53,8 +53,9 @@ That is all you need for direct use. Home WiFi and the live viewer are optional,
 
 ## Knobs And Buttons
 
-The three buttons below the screen press the button shown above them on the screen. Everything
-can also be tapped, unless *Touch Disabled* is set.
+There are three things to press: the **left outer knob**, the **key** in the middle and the
+**right outer knob**. They press the left, middle and right choice at the bottom of the screen.
+Everything can also be tapped, unless *Touch Disabled* is set.
 
 | Control | On the Home screen | In lists and menus |
 |---|---|---|
@@ -62,14 +63,13 @@ can also be tapped, unless *Touch Disabled* is set.
 | Knob 2 | Depth: how far in the machine goes | |
 | Knob 3 | Stroke: how long each stroke is | |
 | Knob 4 | Sensation: changes the pattern, its meaning depends on the pattern | Scroll |
-| Left button | *Pullout* (EJECT only) | Left choice on screen |
-| Middle button | **Start/Stop** | Middle choice on screen |
-| Right button | Open *Select Pattern* | Right choice on screen |
-| Right button, hold | Sensation back to 0 (neutral) | |
-| Right button, double press | Link depth and stroke: turning depth moves the stroke with it, so the shallowest point stays put. Double press again to unlink | |
+| Press left knob | *Pullout* (EJECT only) | Left choice on screen |
+| Key (middle) | **Start/Stop** | Middle choice on screen |
+| Press right knob | Open *Select Pattern* | Right choice on screen |
+| Press right knob, hold | Sensation back to 0 (neutral) | |
+| Press right knob twice | Link depth and stroke: turning depth moves the stroke with it, so the shallowest point stays put. Double press again to unlink | |
 
-Turning a knob quickly changes the value in bigger steps. The remote vibrates on every button
-press (can be switched off in Settings).
+Turning a knob quickly changes the value in bigger steps. The remote vibrates on every press (can be switched off in Settings).
 
 ## Screens
 
@@ -93,7 +93,7 @@ The images are rendered from the remote's own UI code, so they match the device
 
 | | |
 |---|---|
-| <img src="image/wifi/01c-patterns.png" width="320"> | Scroll with knob 4, choose with the middle button. 🆕 With ossm-rs the list comes from the machine itself, so it always shows all of its patterns (16 today) with their own names, and the chosen pattern is exactly the one that plays. With other firmware the remote's own list of 8 is shown. |
+| <img src="image/wifi/01c-patterns.png" width="320"> | Scroll with knob 4, choose with the key in the middle. 🆕 With ossm-rs the list comes from the machine itself, so it always shows all of its patterns (16 today) with their own names, and the chosen pattern is exactly the one that plays. With other firmware the remote's own list of 8 is shown. |
 
 ### Menu
 
@@ -244,6 +244,15 @@ To regenerate the screen images in this README after changing the UI:
 # Building The Hardware
 
 ### Assembly instructions: [Click here!](Assembly.md)
+
+### 🆕 Controller grips, magnetic dock and finger-friendly knobs
+
+Optional printed parts that turn the remote into a gamepad-style controller: grips where your
+thumbs rest next to the knobs, a back plate with magnets, a dock for the OSSM's 30x30 aluminium
+extrusion, and knobs with a finger dish. They fit the existing case and print without supports.
+See [Hardware/Case/Controller](Hardware/Case/Controller/README.md).
+
+<img src="Hardware/Case/Controller/images/controller-iso.png" width="480">
 
 ## Bill Of Materials for sourcing Electrical Components
 
