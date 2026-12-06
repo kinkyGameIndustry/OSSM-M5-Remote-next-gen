@@ -29,29 +29,56 @@ You can Easy flash the OSSM Mainboard with this [Online Flasher](https://openlus
 
 ## Home WiFi (optional)
 
-For an OSSM running [ossm-rs](https://github.com/ossm-rs/ossm) with WiFi telemetry
-(see its `docs/websocket-telemetry.md`), the remote can choose how they connect:
+For an OSSM running [ossm-rs](https://github.com/kinkyGameIndustry/ossm) with WiFi telemetry
+(see its [`docs/websocket-telemetry.md`](https://github.com/kinkyGameIndustry/ossm/blob/feat/websocket-telemetry/docs/websocket-telemetry.md)),
+the remote chooses how they connect:
 
 - **Direct** (default): no WiFi, ESP-NOW on channel 1, as before.
-- **Home WiFi**: the remote sends your home WiFi to the OSSM over Bluetooth, so the OSSM joins
-  it (and its live viewer and telemetry become available on your network). The remote joins
-  the same network, so ESP-NOW follows the router's channel. It still controls the OSSM over
-  ESP-NOW; the WiFi connection is only used to follow the channel.
+- **WiFi**: the remote sends your home WiFi to the OSSM over Bluetooth, so the OSSM joins it and
+  its live viewer and telemetry become available on your network. The remote joins the same
+  network, so ESP-NOW follows the router's channel. It still controls the OSSM over ESP-NOW;
+  the WiFi connection is only used to follow the channel.
 
-Setup:
+### Setup
 
 1. Copy `src/wifi_secrets.example.h` to `src/wifi_secrets.h`, fill in your network and flash the
    remote. The file is not committed.
-2. Switch the OSSM on. It accepts WiFi settings during the first 2 minutes, while it stands still.
-3. On the remote open Settings, tick **Home WiFi** and press Save. The status next to it shows
-   what the OSSM reports, e.g. its IP address. Untick it and Save to go back to direct.
+2. Flash the OSSM with `OSSM_WEBSOCKET=1` in its `.env` (see the ossm-rs docs).
 
-The link is encrypted (Bluetooth LE Secure Connections pairing) before the password is sent.
-If the status says *Restart OSSM, then Save*, the 2 minutes have passed: restart the OSSM and
-press Save again. With Home WiFi ticked the remote checks the OSSM at every start.
+### Step By Step
 
-If the network is not found within 15 seconds, the remote uses channel 1. Staying connected
-uses some more battery.
+The screens below are rendered from the remote's UI code (`tools/render-ui/render.sh`).
+
+| | Step |
+|---|---|
+| <img src="image/wifi/1-home.png" width="320"> | **1. Switch the OSSM on.** It starts in the mode it remembers (direct the first time) and accepts WiFi settings during the first 2 minutes, while it stands still. The remote controls it over ESP-NOW as always. |
+| <img src="image/wifi/2-settings-direct.png" width="320"> | **2. Open Settings, tick WiFi and press Save.** The network comes from `src/wifi_secrets.h`. |
+| <img src="image/wifi/3-settings-searching.png" width="320"> | **3. Searching.** The remote joins the home WiFi and looks for the OSSM over Bluetooth. ESP-NOW keeps working meanwhile. |
+| <img src="image/wifi/4-settings-joining.png" width="320"> | **4. Sent.** The Bluetooth link is paired and encrypted (LE Secure Connections) before the network name and password are sent. The OSSM switches right away and joins the network. |
+| <img src="image/wifi/5-settings-connected.png" width="320"> | **5. Connected.** Both are on the router's channel and ESP-NOW keeps working. The OSSM reports its address: open it in a browser for the live viewer. The OSSM stores the choice once it stands still. |
+| <img src="image/wifi/6-settings-restart.png" width="320"> | **Too late?** After 2 minutes, or while it moves, the OSSM refuses new settings. Restart the OSSM and press Save again. |
+| <img src="image/wifi/7-settings-back-direct.png" width="320"> | **Back to direct:** untick WiFi and press Save. Both go back to channel 1. |
+
+```mermaid
+sequenceDiagram
+    participant R as M5 remote
+    participant O as OSSM
+    participant W as Home WiFi router
+    participant P as Phone / PC
+    Note over O: switched on: settings accepted for 2 min
+    R->>O: ESP-NOW control (channel 1)
+    Note over R: Settings: tick WiFi, Save
+    R->>W: join home WiFi
+    R->>O: Bluetooth: find OSSM, pair (encrypted)
+    R->>O: Bluetooth: WiFi mode + SSID + password
+    O->>W: join home WiFi
+    O-->>R: Bluetooth: status "home:192.168.1.42"
+    R->>O: ESP-NOW control (router channel)
+    P->>O: http://192.168.1.42 live viewer
+```
+
+With WiFi ticked the remote checks the OSSM at every start. If the network is not found within
+15 seconds, the remote uses channel 1. Staying connected uses some more battery.
 
 # Build the OSSM M5 Remote Yourself
 

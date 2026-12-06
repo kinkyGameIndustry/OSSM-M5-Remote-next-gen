@@ -2524,15 +2524,15 @@ void ui_Settings_screen_init(void)
     lv_label_set_text(ui_wifistatus, "");
     lv_label_set_long_mode(ui_wifistatus, LV_LABEL_LONG_WRAP);
 
-    lv_obj_set_width(ui_wifistatus, 118);
+    lv_obj_set_width(ui_wifistatus, 182);
     lv_obj_set_height(ui_wifistatus, LV_SIZE_CONTENT);
 
-    lv_obj_set_x(ui_wifistatus, 198);
+    lv_obj_set_x(ui_wifistatus, 133);
     lv_obj_set_y(ui_wifistatus, 21);
 
     lv_obj_set_align(ui_wifistatus, LV_ALIGN_LEFT_MID);
 
-    lv_obj_set_style_text_font(ui_wifistatus, &lv_font_montserrat_14, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(ui_wifistatus, &lv_font_montserrat_16, LV_PART_MAIN | LV_STATE_DEFAULT);
 
 }
 

@@ -7,3 +7,6 @@ lvgl/backup/
 lib/
 # Home WiFi credentials, see src/wifi_secrets.example.h
 src/wifi_secrets.h
+
+# UI renderer build output
+tools/render-ui/build/
