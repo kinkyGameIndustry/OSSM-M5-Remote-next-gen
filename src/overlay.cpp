@@ -57,8 +57,7 @@ void overlayShowViewer(const char *url) {
   addQr(p, url);
   const int32_t x = QR_SIZE + 22, width = 300 - x;
   addText(p, "Live viewer", &lv_font_montserrat_20, x, 10, width);
-  addText(p, "Scan with your phone. The link lets it control the OSSM too.", &lv_font_montserrat_14, x, 42, width);
-  addText(p, "Or open\nossm.local", &lv_font_montserrat_14, x, 130, width);
+  addText(p, "Scan with your phone. The link holds the key for the encrypted connection and control.", &lv_font_montserrat_14, x, 42, width);
   addText(p, "Tap to close", &lv_font_montserrat_12, x, 190, width);
 }
 

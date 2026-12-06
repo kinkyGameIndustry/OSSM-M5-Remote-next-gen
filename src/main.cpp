@@ -640,7 +640,7 @@ void applyPatterns()
 // Opens the viewer QR code when the address is known
 static void showViewerQr(lv_event_t * e)
 {
-  char url[80];
+  char url[OSSM_LINK_URL_SIZE];
   if (ossmLinkViewerUrl(url, sizeof(url))) overlayShowViewer(url);
 }
 

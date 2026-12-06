@@ -9,7 +9,8 @@
 // - sends whether to join the home WiFi, and with which credentials
 //   (only accepted during the first 2 minutes after the OSSM was switched
 //   on, while it is not moving)
-// - reads its WiFi status and the code that unlocks control from the viewer
+// - reads its WiFi status, the WebSocket access key and the code that
+//   unlocks control from the viewer
 // then disconnects.
 
 enum class OssmLinkMode {
@@ -33,8 +34,11 @@ bool ossmLinkSucceeded();
 // Increments whenever the results below change
 uint32_t ossmLinkGeneration();
 
-// The viewer address with the control code, e.g. "http://192.168.1.42/#code=123456".
-// False while unknown.
+// Room for the viewer address
+#define OSSM_LINK_URL_SIZE 112
+
+// The viewer address with the access key and the control code, e.g.
+// "http://192.168.1.42/#key=<43 characters>&code=123456". False while unknown.
 bool ossmLinkViewerUrl(char *out, size_t size);
 
 // The OSSM's pattern names separated by '\n' (an LVGL roller's options), and

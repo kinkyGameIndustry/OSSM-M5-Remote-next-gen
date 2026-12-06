@@ -118,7 +118,7 @@ int main(int argc, char **argv) {
   settings(d, ENABLED, false, "OSSM: direct", "10-back-direct");
 
   // as the overlay is opened in main.cpp
-  overlayShowViewer("http://192.168.1.42/#code=042137");
+  overlayShowViewer("http://192.168.1.42/#key=kq3V8xZ0pL2mN7rT4wY9bC1dF6gH5jK8sA2eQ0uI3oP&code=042137");
   shot(d, ui_Home, "11-viewer-qr");
   overlayShowWifiSetup("WIFI:T:WPA;S:OSSM-Remote;P:58203917;;", "OSSM-Remote", "58203917");
   shot(d, ui_Settings, "12-wifi-setup");

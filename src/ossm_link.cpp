@@ -12,6 +12,7 @@ static const char *PATTERN_LIST_UUID = "522b443a-4f53-534d-3000-420badbabe69";
 static const char *WIFI_CONFIG_UUID = "522b443a-4f53-534d-4000-420badbabe69";
 static const char *WIFI_STATUS_UUID = "522b443a-4f53-534d-4010-420badbabe69";
 static const char *CONTROL_CODE_UUID = "522b443a-4f53-534d-4020-420badbabe69";
+static const char *ACCESS_KEY_UUID = "522b443a-4f53-534d-4030-420badbabe69";
 
 static const uint8_t PAYLOAD_VERSION = 1;
 static const uint8_t MODE_DIRECT = 0;
@@ -33,7 +34,8 @@ static volatile uint32_t generation = 0;
 static portMUX_TYPE lock = portMUX_INITIALIZER_UNLOCKED;
 static char status[48] = "";
 static char statusCopy[48] = "";
-static char viewerUrl[80] = "";
+// "http://<ip>/#key=<43 characters>&code=<6 digits>"
+static char viewerUrl[OSSM_LINK_URL_SIZE] = "";
 static char patterns[MAX_PATTERNS_TEXT] = "";
 
 static void setShared(char *dst, size_t size, const char *value) {
@@ -183,6 +185,7 @@ static void syncOnce(OssmLinkMode mode) {
   NimBLERemoteCharacteristic *config = service ? service->getCharacteristic(WIFI_CONFIG_UUID) : nullptr;
   NimBLERemoteCharacteristic *statusChar = service ? service->getCharacteristic(WIFI_STATUS_UUID) : nullptr;
   NimBLERemoteCharacteristic *codeChar = service ? service->getCharacteristic(CONTROL_CODE_UUID) : nullptr;
+  NimBLERemoteCharacteristic *keyChar = service ? service->getCharacteristic(ACCESS_KEY_UUID) : nullptr;
   NimBLERemoteCharacteristic *listChar = service ? service->getCharacteristic(PATTERN_LIST_UUID) : nullptr;
 
   if (!config || !statusChar) {
@@ -233,14 +236,20 @@ static void syncOnce(OssmLinkMode mode) {
   showOssmStatus(current);
   succeeded = mode == OssmLinkMode::Keep || isHome(current) == home;
 
-  // The viewer address, with the code that unlocks control
+  // The viewer address, with the key the WebSocket needs and the code that
+  // unlocks control. Both are only readable over the encrypted link.
+  std::string key = paired && keyChar ? keyChar->readValue() : "";
   std::string code = paired && codeChar ? codeChar->readValue() : "";
-  char url[80] = "";
+  char url[OSSM_LINK_URL_SIZE] = "";
   if (isHome(current) && current != "home:connecting" && current != "home:unavailable") {
-    if (code.empty()) {
-      snprintf(url, sizeof(url), "http://%s/", current.c_str() + 5);
-    } else {
-      snprintf(url, sizeof(url), "http://%s/#code=%s", current.c_str() + 5, code.c_str());
+    int len = snprintf(url, sizeof(url), "http://%s/", current.c_str() + 5);
+    const char *sep = "#";
+    if (!key.empty()) {
+      len += snprintf(url + len, sizeof(url) - len, "%skey=%s", sep, key.c_str());
+      sep = "&";
+    }
+    if (!code.empty() && len < (int)sizeof(url)) {
+      snprintf(url + len, sizeof(url) - len, "%scode=%s", sep, code.c_str());
     }
   }
   setShared(viewerUrl, sizeof(viewerUrl), url);
