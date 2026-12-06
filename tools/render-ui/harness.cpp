@@ -99,6 +99,10 @@ int main(int argc, char **argv) {
   // as updateHomeStatus() in main.cpp
   lv_label_set_text(ui_connect, LV_SYMBOL_WIFI " OSSM");
   lv_obj_set_style_text_color(ui_connect, lv_color_hex(0x5fd38d), 0);
+  shot(d, ui_Start, "00-start");
+  shot(d, ui_Menue, "00b-menu");
+  shot(d, ui_Torqe, "00c-torque");
+  shot(d, ui_EJECTSettings, "00d-eject");
   shot(d, ui_Home, "01-home");
   lv_label_set_text(ui_connect, "No OSSM");
   lv_obj_set_style_text_color(ui_connect, lv_color_hex(0x9a9a9a), 0);

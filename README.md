@@ -1,86 +1,196 @@
-# Project OSSM M5 REMOTE
-## Overview of the OSSM-M5-Remote
+# OSSM M5 Remote
 
-A Remote Control Platform for all ESP Controlled Sex Toys,with a focus on the [OSSM](https://github.com/KinkyMakers/OSSM-hardware) and related toys.
+A handheld remote for the [OSSM](https://github.com/KinkyMakers/OSSM-hardware) (and related
+ESP-controlled toys), built on an M5Stack Core2 or CoreS3 with four knobs, three buttons and a
+touch screen. It talks to the machine wirelessly over ESP-NOW: no cable, no app.
 
-![Final Addon](image/remote.png?raw=true "Remote" )
+![The remote](image/remote.png?raw=true "Remote")
 
-Intially developed for the OSSM Project: 
-https://github.com/KinkyMakers/OSSM-hardware
+This is a fork of [ortlof/OSSM-M5-Remote](https://github.com/ortlof/OSSM-M5-Remote). It adds
+features for the Rust firmware [ossm-rs](https://github.com/kinkyGameIndustry/ossm/tree/feat/websocket-telemetry):
+every pattern of the machine, home WiFi, a live viewer on your phone and an encrypted link.
+Features marked 🆕 are new in this fork; everything else works as before.
 
-To help with development and design join the KinkyMakers Discord: https://discord.gg/MmpT9xE . Be sure to say hello in the #m5-remote channel. 
+Questions and ideas: the KinkyMakers Discord (https://discord.gg/MmpT9xE), channel #m5-remote.
 
-## !!! It does not Work with the Official OSSM Firmware !!!
-This Branch is needed: https://github.com/ortlof/OSSM-Stroke
+**Contents**
 
-The Cable remote is obsolete with this firmware. If you want to go back you need to flash the OSSM orginal firmware back.
+- [Which OSSM firmware?](#which-ossm-firmware)
+- [Quick start](#quick-start)
+- [Knobs and buttons](#knobs-and-buttons)
+- [Screens](#screens)
+- [🆕 Home WiFi and the live viewer](#-home-wifi-and-the-live-viewer)
+- [Troubleshooting](#troubleshooting)
+- [Flashing the remote](#flashing-the-remote)
+- [Building the hardware](#building-the-hardware)
 
-You can Easy flash the OSSM Mainboard with this [Online Flasher](https://openlust.org/lust-remote/lustremote-firmware/).
+## Which OSSM Firmware?
 
+The remote does **not** work with the official OSSM firmware. The machine needs one of these:
 
-## Supported in this version of the M5 remote:
-| OSSM Machine | https://github.com/KinkyMakers/OSSM-hardware |
+| Firmware on the OSSM | What works |
+|---|---|
+| [ossm-rs, this fork](https://github.com/kinkyGameIndustry/ossm/tree/feat/websocket-telemetry), built with WiFi (`OSSM_WEBSOCKET=1`) | Everything: control, 🆕 every pattern of the machine, 🆕 home WiFi, 🆕 live viewer by QR code |
+| ossm-rs without WiFi | Control (start/stop, speed, depth, stroke, sensation) and patterns. The WiFi option stays off |
+| [OSSM-Stroke](https://github.com/ortlof/OSSM-Stroke) by ortlof ([online flasher](https://openlust.org/lust-remote/lustremote-firmware/)) | The original feature set, including torque, the depth setup and EJECT |
 
-## Not Supported sex toys in this version
+With ossm-rs, *Setup Torque*, *Set Depth Interactively/Fancy* and EJECT have no effect: that
+firmware does not offer them. The cable remote is not used with any of these.
 
-| EJECT | https://github.com/ortlof/EJECT-cum-tube-project | [A Work in Progress]
+## Quick Start
 
+1. Switch on the OSSM.
+2. Switch on the remote. The start screen appears.
+3. Press **Connect** (left button). The Home screen opens; top left turns green **OSSM** as soon
+   as the machine answers.
+4. Turn **Speed**, **Depth** and **Stroke** up from 0 (start slow), then press **Start/Stop**
+   (middle button). The first start makes the machine find its zero point (homing); then it
+   plays the pattern.
+5. Press **Start/Stop** again to stop.
 
+That is all you need for direct use. Home WiFi and the live viewer are optional, see
+[below](#-home-wifi-and-the-live-viewer).
 
-## With ossm-rs: all patterns, home WiFi, live viewer (optional)
+## Knobs And Buttons
 
-With an OSSM running [ossm-rs](https://github.com/kinkyGameIndustry/ossm/tree/feat/websocket-telemetry)
-(see its [`docs/websocket-telemetry.md`](https://github.com/kinkyGameIndustry/ossm/blob/feat/websocket-telemetry/docs/websocket-telemetry.md)),
-the remote talks to it over Bluetooth in the background, next to the usual ESP-NOW control:
+The three buttons below the screen press the button shown above them on the screen. Everything
+can also be tapped, unless *Touch Disabled* is set.
 
-- **All patterns**: the remote reads the OSSM's pattern list, so every pattern of the firmware
-  can be chosen. With other firmware it keeps its own list.
-- **Direct or home WiFi**: directly (ESP-NOW on channel 1, as always) or via your home WiFi.
-  With home WiFi the remote sends the network to the OSSM, so the OSSM joins it and its live
-  viewer becomes available. The remote joins too, so ESP-NOW follows the router's channel; it
-  still controls the OSSM over ESP-NOW.
-- **Live viewer by QR code**: the QR code opens the viewer on your phone, with the OSSM's access
-  key (the connection is encrypted) and the code that lets the phone control the OSSM too.
-- **WiFi setup from your phone**, without compiling.
+| Control | On the Home screen | In lists and menus |
+|---|---|---|
+| Knob 1 | Speed | |
+| Knob 2 | Depth: how far in the machine goes | |
+| Knob 3 | Stroke: how long each stroke is | |
+| Knob 4 | Sensation: changes the pattern, its meaning depends on the pattern | Scroll |
+| Left button | *Pullout* (EJECT only) | Left choice on screen |
+| Middle button | **Start/Stop** | Middle choice on screen |
+| Right button | Open *Select Pattern* | Right choice on screen |
+| Right button, hold | Sensation back to 0 (neutral) | |
+| Right button, double press | Link depth and stroke: turning depth moves the stroke with it, so the shallowest point stays put. Double press again to unlink | |
 
-The screens below are rendered from the remote's UI code (`tools/render-ui/render.sh`).
+Turning a knob quickly changes the value in bigger steps. The remote vibrates on every button
+press (can be switched off in Settings).
 
-### Home Screen
+## Screens
+
+The images are rendered from the remote's own UI code, so they match the device
+(`tools/render-ui/render.sh`). The values shown are examples.
+
+### Start
 
 | | |
 |---|---|
-| <img src="image/wifi/01-home.png" width="320"> | Top left: green **OSSM** when the OSSM answers over ESP-NOW, with the WiFi symbol when the home WiFi is used. Tap it for the viewer QR code. |
-| <img src="image/wifi/01b-home-no-ossm.png" width="320"> | Grey **No OSSM** when the OSSM has not been heard for 12 seconds. |
-| <img src="image/wifi/01c-patterns.png" width="320"> | Select Pattern shows every pattern of the OSSM. |
+| <img src="image/wifi/00-start.png" width="320"> | After switching on. **Connect** looks for the OSSM and opens Home. **Settings** opens the settings. **Demo** opens Home without a machine, to try the remote. |
 
-### Setting Up The WiFi
+### Home
 
 | | |
 |---|---|
-| <img src="image/wifi/02-not-configured.png" width="320"> | **1. Settings → WiFi setup.** Shown while no network is set up. |
-| <img src="image/wifi/12-wifi-setup.png" width="320"> | **2. Scan the QR code** to join the remote's setup network (a new password every time). Your phone opens the setup page by itself; else open http://192.168.4.1. Tap the screen to cancel; it also closes after 5 minutes. |
-| <img src="image/wifi/14-setup-page.png" width="200"> | **3. Pick your network** (the list shows the networks the remote sees), enter the password and press Save. |
-| <img src="image/wifi/13-wifi-saved.png" width="320"> | **4. Saved.** The setup network closes. *Setup* next to the WiFi option changes the network later. |
+| <img src="image/wifi/01-home.png" width="320"> | The main screen: the four settings, the current pattern and Start/Stop. 🆕 Top left shows whether the machine is reachable: green **OSSM** when it answers, with the WiFi symbol when the home WiFi is used. Tap it to show the viewer QR code. |
+| <img src="image/wifi/01b-home-no-ossm.png" width="320"> | 🆕 Grey **No OSSM** when the machine has not answered for 12 seconds: it is off, out of range or on another WiFi channel. |
 
-Instead of steps 1-4 you can also put the network in `src/wifi_secrets.h` (copy
-`src/wifi_secrets.example.h`) before flashing; the setup overrides it.
-
-### Choosing Direct Or Home WiFi
-
-The OSSM accepts the WiFi choice during the first 2 minutes after it is switched on, while it
-stands still. It needs `OSSM_WEBSOCKET=1` in its `.env` (see the ossm-rs docs).
+### Select Pattern
 
 | | |
 |---|---|
-| <img src="image/wifi/03-direct.png" width="320"> | **Direct** (unticked). The remote does not use the WiFi, so ESP-NOW is never interrupted. |
-| <img src="image/wifi/06-searching.png" width="320"> | **Tick WiFi and press Save.** The remote joins the network and looks for the OSSM over Bluetooth. |
-| <img src="image/wifi/07-joining.png" width="320"> | The Bluetooth link is paired and encrypted (LE Secure Connections) before the network name and password are sent. The OSSM joins the network right away. |
-| <img src="image/wifi/08-connected.png" width="320"> | **Connected.** Both are on the router's channel. Tap the address for the QR code. Both remember the choice and check it at every start. |
-| <img src="image/wifi/11-viewer-qr.png" width="320"> | **Viewer QR code.** Opens the live viewer with control. The link holds the OSSM's access key (the connection is encrypted and refuses phones without it) and the control code. Anyone who scans it can watch, and control the OSSM until it restarts, so only show it to people you trust. |
-| <img src="image/wifi/04-checking.png" width="320"> | With home WiFi chosen, the remote joins the network at every start. |
-| <img src="image/wifi/05-not-found.png" width="320"> | **Not reachable:** direct only until the next start (the OSSM falls back by itself after 30 seconds). |
-| <img src="image/wifi/09-restart.png" width="320"> | **Too late?** After 2 minutes, or while it moves, the OSSM refuses new settings. Restart the OSSM and press Save again. |
-| <img src="image/wifi/10-back-direct.png" width="320"> | **Back to direct:** untick WiFi and press Save. Both go back to channel 1. |
+| <img src="image/wifi/01c-patterns.png" width="320"> | Scroll with knob 4, choose with the middle button. 🆕 With ossm-rs the list comes from the machine itself, so it always shows all of its patterns (16 today) with their own names, and the chosen pattern is exactly the one that plays. With other firmware the remote's own list of 8 is shown. |
+
+### Menu
+
+| | |
+|---|---|
+| <img src="image/wifi/00b-menu.png" width="320"> | Opens the other screens: depth setup, *Select Pattern*, *Setup Torque* and *EJECT Settings* (when EJECT is enabled). |
+
+### Setup Torque
+
+| | |
+|---|---|
+| <img src="image/wifi/00c-torque.png" width="320"> | How hard the machine may push outward and pull inward (knobs 1 and 4). OSSM-Stroke firmware only. |
+
+### Settings
+
+| | |
+|---|---|
+| <img src="image/wifi/03-direct.png" width="320"> | **EJECT**: enable the EJECT add-on. **Vibrate**: vibrate on button presses. **Touch Disabled**: use only the knobs and buttons. **Dark Mode**. 🆕 **WiFi**: direct or home WiFi, see below. **Save** stores the settings and applies them. |
+
+### EJECT Settings
+
+| | |
+|---|---|
+| <img src="image/wifi/00d-eject.png" width="320"> | Settings for the [EJECT](https://github.com/ortlof/EJECT-cum-tube-project) add-on (work in progress, not supported in this version). |
+
+## 🆕 Home WiFi And The Live Viewer
+
+By default the remote talks **directly** to the OSSM (ESP-NOW on channel 1), without any WiFi.
+That always works and needs no setup.
+
+With **home WiFi**, the OSSM and the remote both join your WiFi network. The remote still
+controls the machine directly over ESP-NOW (now on your router's channel), and in addition:
+
+- your phone, tablet or computer can open the OSSM's **live viewer**: the machine's movement in
+  real time, the expected trajectory of the pattern, its settings and its status (calibration,
+  faults), and optionally control;
+- your own apps can connect to the machine (see the
+  [ossm-rs docs](https://github.com/kinkyGameIndustry/ossm/blob/feat/websocket-telemetry/docs/websocket-telemetry.md)).
+
+The remote sends the WiFi name and password to the OSSM over Bluetooth, so you never have to
+type them into the machine. The Bluetooth link is paired and encrypted first.
+
+### Step 1: Set Up The Network On The Remote (Once)
+
+| | |
+|---|---|
+| <img src="image/wifi/02-not-configured.png" width="320"> | **Settings → WiFi setup.** This button is shown while no network is set up; the WiFi option itself only appears once one is. |
+| <img src="image/wifi/12-wifi-setup.png" width="320"> | **Scan the QR code** with your phone. It joins the remote's temporary setup network (a new password every time) and opens the setup page by itself; otherwise open http://192.168.4.1. Tap the screen to cancel; it also closes after 5 minutes. |
+| <img src="image/wifi/14-setup-page.png" width="200"> | **Pick your network** from the list (the networks the remote sees), type the password and press **Save**. |
+| <img src="image/wifi/13-wifi-saved.png" width="320"> | **Saved.** The setup network closes. *Setup* next to the WiFi option changes the network later. |
+
+Developers can instead put the network in `src/wifi_secrets.h` (copy
+`src/wifi_secrets.example.h`) before flashing; the setup page overrides it.
+
+### Step 2: Switch To Home WiFi
+
+The OSSM accepts a new WiFi choice only **during the first 2 minutes after it is switched on**,
+and only while it stands still. This way nobody can change it later without access to the
+machine.
+
+| | |
+|---|---|
+| <img src="image/wifi/03-direct.png" width="320"> | **Direct** (WiFi unticked). The remote does not use the WiFi at all. |
+| <img src="image/wifi/06-searching.png" width="320"> | Switch the OSSM on, **tick WiFi and press Save**. The remote joins the network and looks for the OSSM over Bluetooth. |
+| <img src="image/wifi/07-joining.png" width="320"> | Paired and encrypted, then the network name and password are sent. The OSSM joins the network right away. |
+| <img src="image/wifi/08-connected.png" width="320"> | **Connected.** The machine's address is shown. Both remember the choice and use it at every start. |
+
+### Step 3: Open The Live Viewer
+
+| | |
+|---|---|
+| <img src="image/wifi/11-viewer-qr.png" width="320"> | **Tap the address** in Settings, or **OSSM** top left on the Home screen, and scan the QR code with your phone. |
+
+The QR code is a link with two secrets:
+
+- the OSSM's **access key**: the connection to the machine is encrypted, and phones or apps
+  without the key are refused;
+- the **control code**: it lets the phone control the machine too, until the OSSM restarts
+  (a new code every start).
+
+Anyone who scans it can watch, and control until the next restart, so only show it to people
+you trust. The phone remembers the key, so later http://ossm.local/ is enough to watch.
+
+![The live viewer](https://raw.githubusercontent.com/kinkyGameIndustry/ossm/feat/websocket-telemetry/docs/images/websocket-telemetry/8-status.png)
+
+### Every Start, And Going Back To Direct
+
+| | |
+|---|---|
+| <img src="image/wifi/04-checking.png" width="320"> | With home WiFi chosen, the remote joins the network at every start (up to 15 seconds). |
+| <img src="image/wifi/05-not-found.png" width="320"> | **Not reachable** (router off, out of range): the remote works directly until its next start. The OSSM falls back to direct by itself after 30 seconds, so they still find each other. |
+| <img src="image/wifi/09-restart.png" width="320"> | **Too late:** the OSSM was switched on more than 2 minutes ago, or is moving. Switch it off and on, then press Save again. |
+| <img src="image/wifi/10-back-direct.png" width="320"> | **Back to direct:** untick WiFi and press Save (within 2 minutes after switching the OSSM on). Both go back to channel 1. |
+
+Staying on the home WiFi uses somewhat more battery.
+
+### How It Fits Together
 
 ```mermaid
 sequenceDiagram
@@ -101,15 +211,43 @@ sequenceDiagram
     P->>O: http://192.168.1.42/#key=…&code=… encrypted live viewer with control
 ```
 
-Staying on the home WiFi uses some more battery.
+ESP-NOW only works when both sides use the same radio channel. A device connected to a WiFi
+network must use the router's channel, which is why the remote joins the network as well.
 
-# Build the OSSM M5 Remote Yourself
+## Troubleshooting
 
-### Assembly instructions: [Klick Here !](Assembly.md)
+| You see | What to do |
+|---|---|
+| Grey **No OSSM** | Is the OSSM on? With home WiFi: is the router on? If the OSSM is in home WiFi mode but the remote is not (or the other way round), they use different channels: choose the same mode on both (Step 2). |
+| `WiFi not found: direct` | The remote could not join the network at start. Check the router, or set the network up again (*Setup*). |
+| `OSSM not found` | Bluetooth did not find the machine within a minute. Is it on and close by? |
+| `Restart OSSM, then Save` | The 2 minute window has passed, or the machine was moving. Switch the OSSM off and on, press Save. |
+| `OSSM: pairing failed` | Try Save again. Restart both if it keeps failing. |
+| `OSSM firmware has no WiFi` | The OSSM runs firmware without the WiFi feature. Build ossm-rs with `OSSM_WEBSOCKET=1`. |
+| `OSSM: no WiFi, direct` | The OSSM could not join the network within 30 seconds and works directly until its next start. |
+| The viewer asks for a key | The page was opened without the QR code. Scan the QR code once, or enter the key from the OSSM's log. |
+| The wrong pattern plays | Update the OSSM to this ossm-rs fork: older versions mixed up some patterns. |
+
+## Flashing The Remote
+
+Install [PlatformIO](https://platformio.org/) (or the VS Code extension), connect the remote with
+USB and run:
+
+```sh
+pio run -e m5stack-cores3 -t upload   # CoreS3 (default)
+pio run -e m5stack-core2 -t upload    # Core2
+```
+
+To regenerate the screen images in this README after changing the UI:
+`pio run -e m5stack-cores3 && tools/render-ui/render.sh`.
+
+# Building The Hardware
+
+### Assembly instructions: [Click here!](Assembly.md)
 
 ## Bill Of Materials for sourcing Electrical Components
 
-All M5Stack Core2 and CoreS3 are supported Now.
+Both the M5Stack Core2 and CoreS3 are supported.
 
 BOM is on Octopart for Easy Sourcing: https://octopart.com/bom-tool/rURYMuwB
 
@@ -149,10 +287,6 @@ PCB Files are located in the /OSSM-M5-Remote/Hardware/PCB folder if you want to 
 
 Filament - A good quality PLA works well. While there are no threads it is recommended that your printer is well calibrated.  
 
-## Operation, or how do I use it?
+## Licence
 
-1. Power on the OSSM and let it home.
-2. Power on the OSSM M5 Remote.
-3. Press the left encoder to select 'Connect'
-4. You can verify it is connected by looking in the top left corner, it should say 'connected'.
-5. You can now begin use. You'll need to set the speed, depth and stroke to more than 0 and press the middle key to start. Start the speed out slow. 
+CC BY-SA 4.0, see [LICENCE.txt](LICENCE.txt). Original remote by [ortlof](https://github.com/ortlof/OSSM-M5-Remote).
