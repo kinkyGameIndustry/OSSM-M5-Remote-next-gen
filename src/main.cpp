@@ -13,6 +13,7 @@
 #include "ui/ui.h"
 #include "main.h"
 #include "Preferences.h"      //EEPROM replacement function
+#include "home_wifi.h"
 
 #define LV_CONF_INCLUDE_SIMPLE
 #include <lvgl.h>
@@ -544,6 +545,7 @@ void setup(){
 
   WiFi.mode(WIFI_STA);
   LogDebug(WiFi.macAddress());
+  homeWifiBegin();
 
   // Init ESP-NOW
   if (esp_now_init() != ESP_OK) {
@@ -647,6 +649,7 @@ void loop()
      lv_label_set_text(ui_BattValue5, battVal);
 
      M5.update();
+     homeWifiUpdate();
      lv_task_handler();
      Button1.tick();
      Button2.tick();

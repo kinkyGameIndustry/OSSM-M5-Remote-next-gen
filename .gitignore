@@ -5,3 +5,5 @@
 .vscode/ipch
 lvgl/backup/
 lib/
+# Home WiFi credentials, see src/wifi_secrets.example.h
+src/wifi_secrets.h

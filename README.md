@@ -27,6 +27,20 @@ You can Easy flash the OSSM Mainboard with this [Online Flasher](https://openlus
 
 
 
+## Home WiFi (optional)
+
+ESP-NOW only works when the remote and the OSSM are on the same WiFi channel. When the OSSM is
+connected to your home WiFi (for example for the [ossm-rs](https://github.com/ossm-rs/ossm)
+WebSocket telemetry) it uses the channel of your router, so the remote has to follow it.
+
+Copy `src/wifi_secrets.example.h` to `src/wifi_secrets.h`, fill in the same network as the OSSM
+and flash the remote. At boot the remote joins that network and ESP-NOW moves to the router's
+channel. The remote still talks to the OSSM over ESP-NOW; the WiFi connection is only used to
+follow the channel.
+
+If `src/wifi_secrets.h` does not exist, or the network is not found within 15 seconds, the remote
+uses channel 1 as before. Staying connected uses some more battery.
+
 # Build the OSSM M5 Remote Yourself
 
 ### Assembly instructions: [Klick Here !](Assembly.md)
