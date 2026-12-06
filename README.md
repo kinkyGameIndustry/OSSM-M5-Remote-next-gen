@@ -29,17 +29,29 @@ You can Easy flash the OSSM Mainboard with this [Online Flasher](https://openlus
 
 ## Home WiFi (optional)
 
-ESP-NOW only works when the remote and the OSSM are on the same WiFi channel. When the OSSM is
-connected to your home WiFi (for example for the [ossm-rs](https://github.com/ossm-rs/ossm)
-WebSocket telemetry) it uses the channel of your router, so the remote has to follow it.
+For an OSSM running [ossm-rs](https://github.com/ossm-rs/ossm) with WiFi telemetry
+(see its `docs/websocket-telemetry.md`), the remote can choose how they connect:
 
-Copy `src/wifi_secrets.example.h` to `src/wifi_secrets.h`, fill in the same network as the OSSM
-and flash the remote. At boot the remote joins that network and ESP-NOW moves to the router's
-channel. The remote still talks to the OSSM over ESP-NOW; the WiFi connection is only used to
-follow the channel.
+- **Direct** (default): no WiFi, ESP-NOW on channel 1, as before.
+- **Home WiFi**: the remote sends your home WiFi to the OSSM over Bluetooth, so the OSSM joins
+  it (and its live viewer and telemetry become available on your network). The remote joins
+  the same network, so ESP-NOW follows the router's channel. It still controls the OSSM over
+  ESP-NOW; the WiFi connection is only used to follow the channel.
 
-If `src/wifi_secrets.h` does not exist, or the network is not found within 15 seconds, the remote
-uses channel 1 as before. Staying connected uses some more battery.
+Setup:
+
+1. Copy `src/wifi_secrets.example.h` to `src/wifi_secrets.h`, fill in your network and flash the
+   remote. The file is not committed.
+2. Switch the OSSM on. It accepts WiFi settings during the first 2 minutes, while it stands still.
+3. On the remote open Settings, tick **Home WiFi** and press Save. The status next to it shows
+   what the OSSM reports, e.g. its IP address. Untick it and Save to go back to direct.
+
+The link is encrypted (Bluetooth LE Secure Connections pairing) before the password is sent.
+If the status says *Restart OSSM, then Save*, the 2 minutes have passed: restart the OSSM and
+press Save again. With Home WiFi ticked the remote checks the OSSM at every start.
+
+If the network is not found within 15 seconds, the remote uses channel 1. Staying connected
+uses some more battery.
 
 # Build the OSSM M5 Remote Yourself
 

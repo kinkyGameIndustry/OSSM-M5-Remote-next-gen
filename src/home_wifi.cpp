@@ -25,8 +25,30 @@ enum class HomeWifiState { Disabled, Connecting, Connected, Fallback };
 static HomeWifiState state = HomeWifiState::Disabled;
 static unsigned long connectStart = 0;
 
-void homeWifiBegin() {
-  if (strlen(HOME_WIFI_SSID) == 0) {
+bool homeWifiConfigured() { return strlen(HOME_WIFI_SSID) > 0; }
+const char *homeWifiSsid() { return HOME_WIFI_SSID; }
+const char *homeWifiPassword() { return HOME_WIFI_PASSWORD; }
+
+static void useFallbackChannel() {
+  WiFi.setAutoReconnect(false);
+  WiFi.disconnect(false);
+  esp_wifi_set_channel(FALLBACK_CHANNEL, WIFI_SECOND_CHAN_NONE);
+}
+
+void homeWifiBegin(bool enabled) {
+  homeWifiSetEnabled(enabled);
+}
+
+void homeWifiSetEnabled(bool enabled) {
+  if (!enabled || !homeWifiConfigured()) {
+    if (state == HomeWifiState::Connecting || state == HomeWifiState::Connected) {
+      useFallbackChannel();
+      Serial.printf("Home WiFi: off, ESP-NOW on channel %d\n", FALLBACK_CHANNEL);
+    }
+    state = HomeWifiState::Disabled;
+    return;
+  }
+  if (state == HomeWifiState::Connecting || state == HomeWifiState::Connected) {
     return;
   }
 
@@ -47,9 +69,7 @@ void homeWifiUpdate() {
         Serial.printf("Home WiFi: connected, ESP-NOW now on channel %d\n", WiFi.channel());
       } else if (millis() - connectStart > CONNECT_TIMEOUT_MS) {
         // Stop scanning other channels and go back to the old behaviour
-        WiFi.setAutoReconnect(false);
-        WiFi.disconnect(false);
-        esp_wifi_set_channel(FALLBACK_CHANNEL, WIFI_SECOND_CHAN_NONE);
+        useFallbackChannel();
         state = HomeWifiState::Fallback;
         Serial.printf("Home WiFi: '%s' not found, ESP-NOW on channel %d\n", HOME_WIFI_SSID, FALLBACK_CHANNEL);
       }

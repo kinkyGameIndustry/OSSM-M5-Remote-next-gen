@@ -14,6 +14,7 @@
 #include "main.h"
 #include "Preferences.h"      //EEPROM replacement function
 #include "home_wifi.h"
+#include "ossm_link.h"
 
 #define LV_CONF_INCLUDE_SIMPLE
 #include <lvgl.h>
@@ -79,6 +80,7 @@ bool eject_status = false;
 bool dark_mode = false;
 bool vibrate_mode = true;
 bool touch_home = false;
+bool home_wifi = false; // connect the OSSM via the home WiFi, see ossm_link.h
 bool touch_disabled = false;
 
 // Command States
@@ -404,6 +406,17 @@ void connectbutton(lv_event_t * e)
     }
 }
 
+// Shows what the OSSM reported in the settings screen
+void updateWifiStatus()
+{
+  static char shown[48] = "";
+  const char *status = ossmLinkStatus();
+  if (strcmp(status, shown) != 0) {
+    strlcpy(shown, status, sizeof(shown));
+    lv_label_set_text(ui_wifistatus, shown);
+  }
+}
+
 void savesettings(lv_event_t * e)
 {
 
@@ -420,6 +433,16 @@ void savesettings(lv_event_t * e)
 	}else if(lv_obj_has_state(ui_lefty, LV_STATE_CHECKED) == 0){
     m5prf.putBool("Lefty", false);
 	}
+
+  // Home WiFi or direct: switch this remote and tell the OSSM
+  bool home_wifi_new = lv_obj_has_state(ui_homewifi, LV_STATE_CHECKED);
+  // Also retried when the OSSM did not take it last time (e.g. it was on too long)
+  if(home_wifi_new != home_wifi || !ossmLinkSucceeded()){
+    home_wifi = home_wifi_new;
+    m5prf.putBool("HomeWifi", home_wifi);
+    homeWifiSetEnabled(home_wifi);
+    ossmLinkSend(home_wifi);
+  }
 
 	if(lv_obj_has_state(ui_ejectaddon, LV_STATE_CHECKED) == 1){
     m5prf.putBool("ejectAddon", true);  
@@ -538,6 +561,7 @@ void setup(){
     dark_mode = m5prf.getBool("Darkmode", true);       // ^ (basically first boot defaults, saving settings surives a re-flash!)
     vibrate_mode = m5prf.getBool("Vibrate", true);
     touch_home= m5prf.getBool("Lefty", false);       // = touchcreen. There apears to be no actual lefthanded mode anywhere
+    home_wifi = m5prf.getBool("HomeWifi", false);    // Connect the OSSM via the home WiFi, see ossm_link.h
   m5prf.end();
 
   M5.Power.setChargeCurrent(BATTERY_CHARGE_CURRENT);
@@ -545,7 +569,11 @@ void setup(){
 
   WiFi.mode(WIFI_STA);
   LogDebug(WiFi.macAddress());
-  homeWifiBegin();
+  homeWifiBegin(home_wifi);
+  if (home_wifi) {
+    // Make sure the OSSM uses the home WiFi too (it only accepts this shortly after it is switched on)
+    ossmLinkSend(true);
+  }
 
   // Init ESP-NOW
   if (esp_now_init() != ESP_OK) {
@@ -622,6 +650,9 @@ void setup(){
   if(touch_home == true){
   lv_obj_add_state(ui_lefty, LV_STATE_CHECKED);
   }
+  if(home_wifi == true){
+  lv_obj_add_state(ui_homewifi, LV_STATE_CHECKED);
+  }
   lv_roller_set_selected(ui_PatternS,2,LV_ANIM_OFF);
   lv_roller_get_selected_str(ui_PatternS,patternstr,0);
   lv_label_set_text(ui_HomePatternLabel,patternstr);
@@ -650,6 +681,7 @@ void loop()
 
      M5.update();
      homeWifiUpdate();
+     updateWifiStatus();
      lv_task_handler();
      Button1.tick();
      Button2.tick();

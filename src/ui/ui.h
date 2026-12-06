@@ -136,6 +136,8 @@ extern lv_obj_t * ui_ejectaddon;
 extern lv_obj_t * ui_darkmode;
 extern lv_obj_t * ui_vibrate;
 extern lv_obj_t * ui_lefty;
+extern lv_obj_t * ui_homewifi;
+extern lv_obj_t * ui_wifistatus;
 extern lv_group_t * ui_g_menue;
 extern lv_group_t * ui_g_settings;
 

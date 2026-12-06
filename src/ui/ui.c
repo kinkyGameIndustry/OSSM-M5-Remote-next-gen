@@ -129,6 +129,8 @@ lv_obj_t * ui_ejectaddon;
 lv_obj_t * ui_darkmode;
 lv_obj_t * ui_vibrate;
 lv_obj_t * ui_lefty;
+lv_obj_t * ui_homewifi;
+lv_obj_t * ui_wifistatus;
 lv_group_t * ui_g_menue;
 lv_group_t * ui_g_settings;
 
@@ -2495,6 +2497,42 @@ void ui_Settings_screen_init(void)
 
     lv_obj_set_style_border_color(ui_lefty, lv_color_hex(0x83247B), LV_PART_INDICATOR | LV_STATE_DEFAULT);
     lv_obj_set_style_border_opa(ui_lefty, 255, LV_PART_INDICATOR | LV_STATE_DEFAULT);
+
+    // ui_homewifi: connect the OSSM via the home WiFi instead of directly (see ossm_link.h)
+
+    ui_homewifi = lv_checkbox_create(ui_Settings);
+    lv_checkbox_set_text(ui_homewifi, T_HOMEWIFI);
+
+    lv_obj_set_width(ui_homewifi, LV_SIZE_CONTENT);
+    lv_obj_set_height(ui_homewifi, LV_SIZE_CONTENT);
+
+    lv_obj_set_x(ui_homewifi, 10);
+    lv_obj_set_y(ui_homewifi, 21);
+
+    lv_obj_set_align(ui_homewifi, LV_ALIGN_LEFT_MID);
+
+    lv_obj_add_flag(ui_homewifi, LV_OBJ_FLAG_SCROLL_ON_FOCUS);
+
+    lv_obj_set_style_text_font(ui_homewifi, &lv_font_montserrat_30, LV_PART_MAIN | LV_STATE_DEFAULT);
+
+    lv_obj_set_style_border_color(ui_homewifi, lv_color_hex(0x83247B), LV_PART_INDICATOR | LV_STATE_DEFAULT);
+    lv_obj_set_style_border_opa(ui_homewifi, 255, LV_PART_INDICATOR | LV_STATE_DEFAULT);
+
+    // ui_wifistatus: what the OSSM reported, e.g. its IP address
+
+    ui_wifistatus = lv_label_create(ui_Settings);
+    lv_label_set_text(ui_wifistatus, "");
+    lv_label_set_long_mode(ui_wifistatus, LV_LABEL_LONG_WRAP);
+
+    lv_obj_set_width(ui_wifistatus, 118);
+    lv_obj_set_height(ui_wifistatus, LV_SIZE_CONTENT);
+
+    lv_obj_set_x(ui_wifistatus, 198);
+    lv_obj_set_y(ui_wifistatus, 21);
+
+    lv_obj_set_align(ui_wifistatus, LV_ALIGN_LEFT_MID);
+
+    lv_obj_set_style_text_font(ui_wifistatus, &lv_font_montserrat_14, LV_PART_MAIN | LV_STATE_DEFAULT);
 
 }
 

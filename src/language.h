@@ -35,6 +35,7 @@
 #define T_DARKM             "Dark Mode"
 #define T_VIBRATE           "Vibrate"
 #define T_TOUCHSETTING      "Touch Disabled"
+#define T_HOMEWIFI          "Home WiFi"
 
 
 #define T_Patterns          "Pattern:"
