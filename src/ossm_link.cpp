@@ -48,6 +48,8 @@ static void showOssmStatus(const std::string &value) {
     snprintf(text, sizeof(text), "OSSM: direct");
   } else if (value == "home:connecting") {
     snprintf(text, sizeof(text), "OSSM: joining WiFi");
+  } else if (value == "home:unavailable") {
+    snprintf(text, sizeof(text), "OSSM: no WiFi, direct");
   } else if (value.rfind("home:", 0) == 0) {
     snprintf(text, sizeof(text), "OSSM: %s", value.c_str() + 5);
   } else {
@@ -98,8 +100,8 @@ static bool findOssm(NimBLEAddress &address) {
 
 static void sendOnce(bool home) {
   succeeded = false;
-  if (home && !homeWifiConfigured()) {
-    setStatus("No WiFi in wifi_secrets.h");
+  if (home && homeWifiAvailability() != HomeWifiAvailability::Available) {
+    setStatus("Home WiFi not available");
     return;
   }
 

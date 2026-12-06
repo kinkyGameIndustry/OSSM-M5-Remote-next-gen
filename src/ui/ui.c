@@ -2517,6 +2517,9 @@ void ui_Settings_screen_init(void)
 
     lv_obj_set_style_border_color(ui_homewifi, lv_color_hex(0x83247B), LV_PART_INDICATOR | LV_STATE_DEFAULT);
     lv_obj_set_style_border_opa(ui_homewifi, 255, LV_PART_INDICATOR | LV_STATE_DEFAULT);
+    // Greyed out while the home WiFi is checked or not reachable
+    lv_obj_set_style_text_opa(ui_homewifi, LV_OPA_40, LV_PART_MAIN | LV_STATE_DISABLED);
+    lv_obj_set_style_opa(ui_homewifi, LV_OPA_60, LV_PART_INDICATOR | LV_STATE_DISABLED);
 
     // ui_wifistatus: what the OSSM reported, e.g. its IP address
 

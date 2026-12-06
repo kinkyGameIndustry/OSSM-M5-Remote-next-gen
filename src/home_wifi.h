@@ -1,28 +1,38 @@
 #pragma once
 
-// Optional: join the home WiFi so ESP-NOW runs on the same channel as an OSSM
-// that is connected to the same network (e.g. for its WebSocket telemetry).
+// Optional: use the home WiFi, so an OSSM running ossm-rs with WiFi telemetry
+// can be reached on your network (see ossm_link.h).
 //
-// ESP-NOW only works between devices on the same WiFi channel. An OSSM that is
-// connected to a router uses the router's channel, while this remote used the
-// default channel 1. By joining the same network both end up on the router's
-// channel, whatever it is. The remote still talks to the OSSM over ESP-NOW;
-// the WiFi connection is only used to follow the channel.
+// ESP-NOW only works between devices on the same WiFi channel. An OSSM on the
+// home WiFi uses the router's channel, so the remote joins the same network to
+// follow it. The remote still controls the OSSM over ESP-NOW; the WiFi
+// connection is only used to follow the channel.
 //
-// Configure the network by copying src/wifi_secrets.example.h to
-// src/wifi_secrets.h. It is used when "Home WiFi" is ticked in the settings.
-// Otherwise, or if the network is not found, the remote uses channel 1 as before.
+// - No src/wifi_secrets.h: never offered, always direct (channel 1).
+// - Configured: at start the remote tries to join the network.
+//   - Not reachable: direct only.
+//   - Reachable: the user chooses home WiFi or direct.
 
-// Whether src/wifi_secrets.h provides a network
-bool homeWifiConfigured();
+enum class HomeWifiAvailability {
+  NotConfigured,  // no src/wifi_secrets.h
+  Checking,       // trying to join the network
+  Unavailable,    // could not join it: direct only
+  Available,      // joined it: the user can choose
+};
+
 const char *homeWifiSsid();
 const char *homeWifiPassword();
 
-// Start in home WiFi mode or not. Call once in setup(), after WiFi.mode(WIFI_STA).
-void homeWifiBegin(bool enabled);
+// Start; `useHomeWifi` is the user's choice. Call once in setup(), after WiFi.mode(WIFI_STA).
+void homeWifiBegin(bool useHomeWifi);
 
-// Switch between home WiFi and channel 1 at runtime.
-void homeWifiSetEnabled(bool enabled);
+// Change the user's choice. Only takes effect while the network is available.
+void homeWifiSetEnabled(bool useHomeWifi);
 
-// Finish connecting or fall back to channel 1. Call regularly from loop().
+HomeWifiAvailability homeWifiAvailability();
+
+// Whether ESP-NOW currently follows the home WiFi channel
+bool homeWifiInUse();
+
+// Call regularly from loop().
 void homeWifiUpdate();

@@ -406,11 +406,43 @@ void connectbutton(lv_event_t * e)
     }
 }
 
-// Shows what the OSSM reported in the settings screen
+// The WiFi option in the settings screen:
+// - no src/wifi_secrets.h: hidden
+// - checking or not reachable: greyed out, direct only
+// - reachable: home WiFi (ticked) or direct (unticked)
 void updateWifiStatus()
 {
+  static HomeWifiAvailability previous = HomeWifiAvailability::NotConfigured;
+  static bool first = true;
+  HomeWifiAvailability availability = homeWifiAvailability();
+
+  if (first || availability != previous) {
+    if (availability == HomeWifiAvailability::NotConfigured) {
+      lv_obj_add_flag(ui_homewifi, LV_OBJ_FLAG_HIDDEN);
+      lv_obj_add_flag(ui_wifistatus, LV_OBJ_FLAG_HIDDEN);
+    } else if (availability == HomeWifiAvailability::Available) {
+      lv_obj_clear_state(ui_homewifi, LV_STATE_DISABLED);
+      // Make sure the OSSM uses the home WiFi too (it only accepts this shortly after it is switched on)
+      if (home_wifi) ossmLinkSend(true);
+    } else {
+      lv_obj_add_state(ui_homewifi, LV_STATE_DISABLED);
+    }
+    previous = availability;
+    first = false;
+  }
+
+  const char *status;
+  switch (availability) {
+    case HomeWifiAvailability::Checking: status = "Checking WiFi..."; break;
+    case HomeWifiAvailability::Unavailable: status = "WiFi not found: direct"; break;
+    case HomeWifiAvailability::Available:
+      status = ossmLinkStatus();
+      if (status[0] == '\0') status = home_wifi ? "Home WiFi" : "WiFi available";
+      break;
+    default: status = ""; break;
+  }
+
   static char shown[48] = "";
-  const char *status = ossmLinkStatus();
   if (strcmp(status, shown) != 0) {
     strlcpy(shown, status, sizeof(shown));
     lv_label_set_text(ui_wifistatus, shown);
@@ -436,8 +468,10 @@ void savesettings(lv_event_t * e)
 
   // Home WiFi or direct: switch this remote and tell the OSSM
   bool home_wifi_new = lv_obj_has_state(ui_homewifi, LV_STATE_CHECKED);
-  // Also retried when the OSSM did not take it last time (e.g. it was on too long)
-  if(home_wifi_new != home_wifi || !ossmLinkSucceeded()){
+  // Only when the home WiFi is reachable; the checkbox is greyed out otherwise.
+  // Also retried when the OSSM did not take it last time (e.g. it was on too long).
+  bool wifi_choice = homeWifiAvailability() == HomeWifiAvailability::Available;
+  if(wifi_choice && (home_wifi_new != home_wifi || !ossmLinkSucceeded())){
     home_wifi = home_wifi_new;
     m5prf.putBool("HomeWifi", home_wifi);
     homeWifiSetEnabled(home_wifi);
@@ -569,11 +603,8 @@ void setup(){
 
   WiFi.mode(WIFI_STA);
   LogDebug(WiFi.macAddress());
+  // Checks whether the home WiFi is reachable; it is only offered then
   homeWifiBegin(home_wifi);
-  if (home_wifi) {
-    // Make sure the OSSM uses the home WiFi too (it only accepts this shortly after it is switched on)
-    ossmLinkSend(true);
-  }
 
   // Init ESP-NOW
   if (esp_now_init() != ESP_OK) {

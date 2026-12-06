@@ -40,10 +40,22 @@ static void shot(lv_display_t *d, lv_obj_t *scr, const char *name) {
   printf("%s\n", path);
 }
 
-static void settings(lv_display_t *d, bool home, const char *status, const char *name) {
+enum wifi { HIDDEN, GREYED, ENABLED };
+
+static void settings(lv_display_t *d, enum wifi wifi, bool home, const char *status, const char *name) {
   // as setup() in main.cpp restores the saved settings
   lv_obj_add_state(ui_darkmode, LV_STATE_CHECKED);
   lv_obj_add_state(ui_vibrate, LV_STATE_CHECKED);
+  // as updateWifiStatus() in main.cpp shows the WiFi option
+  if (wifi == HIDDEN) {
+    lv_obj_add_flag(ui_homewifi, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_add_flag(ui_wifistatus, LV_OBJ_FLAG_HIDDEN);
+  } else {
+    lv_obj_clear_flag(ui_homewifi, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_clear_flag(ui_wifistatus, LV_OBJ_FLAG_HIDDEN);
+  }
+  if (wifi == GREYED) lv_obj_add_state(ui_homewifi, LV_STATE_DISABLED);
+  else lv_obj_remove_state(ui_homewifi, LV_STATE_DISABLED);
   if (home) lv_obj_add_state(ui_homewifi, LV_STATE_CHECKED);
   else lv_obj_remove_state(ui_homewifi, LV_STATE_CHECKED);
   lv_label_set_text(ui_wifistatus, status);
@@ -60,12 +72,15 @@ int main(int argc, char **argv) {
   lv_display_set_flush_cb(d, flush);
   ui_init();
 
-  shot(d, ui_Home, "1-home");
-  settings(d, false, "", "2-settings-direct");
-  settings(d, true, "Searching OSSM...", "3-settings-searching");
-  settings(d, true, "OSSM: joining WiFi", "4-settings-joining");
-  settings(d, true, "OSSM: 192.168.1.42", "5-settings-connected");
-  settings(d, true, "Restart OSSM, then Save", "6-settings-restart");
-  settings(d, false, "OSSM: direct", "7-settings-back-direct");
+  shot(d, ui_Home, "01-home");
+  settings(d, HIDDEN, false, "", "02-not-configured");
+  settings(d, GREYED, false, "Checking WiFi...", "03-checking");
+  settings(d, GREYED, false, "WiFi not found: direct", "04-not-found");
+  settings(d, ENABLED, false, "WiFi available", "05-available");
+  settings(d, ENABLED, true, "Searching OSSM...", "06-searching");
+  settings(d, ENABLED, true, "OSSM: joining WiFi", "07-joining");
+  settings(d, ENABLED, true, "OSSM: 192.168.1.42", "08-connected");
+  settings(d, ENABLED, true, "Restart OSSM, then Save", "09-restart");
+  settings(d, ENABLED, false, "OSSM: direct", "10-back-direct");
   return 0;
 }
