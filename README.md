@@ -27,71 +27,78 @@ You can Easy flash the OSSM Mainboard with this [Online Flasher](https://openlus
 
 
 
-## Home WiFi (optional)
+## With ossm-rs: all patterns, home WiFi, live viewer (optional)
 
-For an OSSM running [ossm-rs](https://github.com/kinkyGameIndustry/ossm) with WiFi telemetry
+With an OSSM running [ossm-rs](https://github.com/kinkyGameIndustry/ossm/tree/feat/websocket-telemetry)
 (see its [`docs/websocket-telemetry.md`](https://github.com/kinkyGameIndustry/ossm/blob/feat/websocket-telemetry/docs/websocket-telemetry.md)),
-the remote can connect them **directly** (ESP-NOW on channel 1, as always) or via your
-**home WiFi**. With home WiFi the remote sends the network to the OSSM over Bluetooth, so the OSSM
-joins it and its live viewer and telemetry become available on your network. The remote joins
-the same network, so ESP-NOW follows the router's channel. It still controls the OSSM over
-ESP-NOW; the WiFi connection is only used to follow the channel.
+the remote talks to it over Bluetooth in the background, next to the usual ESP-NOW control:
 
-The option is only offered when it can work:
-
-| Remote | WiFi option |
-|---|---|
-| No `src/wifi_secrets.h` | Not shown: always direct |
-| Configured, network not reachable at start | Greyed out: direct |
-| Configured, network reachable at start | Your choice: ticked = home WiFi, unticked = direct |
-
-### Setup
-
-1. Copy `src/wifi_secrets.example.h` to `src/wifi_secrets.h`, fill in your network and flash the
-   remote. The file is not committed.
-2. Flash the OSSM with `OSSM_WEBSOCKET=1` in its `.env` (see the ossm-rs docs).
-
-### Step By Step
+- **All patterns**: the remote reads the OSSM's pattern list, so every pattern of the firmware
+  can be chosen. With other firmware it keeps its own list.
+- **Direct or home WiFi**: directly (ESP-NOW on channel 1, as always) or via your home WiFi.
+  With home WiFi the remote sends the network to the OSSM, so the OSSM joins it and its live
+  viewer becomes available. The remote joins too, so ESP-NOW follows the router's channel; it
+  still controls the OSSM over ESP-NOW.
+- **Live viewer by QR code**: the QR code opens the viewer on your phone, with the code that lets
+  the phone control the OSSM too.
+- **WiFi setup from your phone**, without compiling.
 
 The screens below are rendered from the remote's UI code (`tools/render-ui/render.sh`).
 
+### Home Screen
+
 | | |
 |---|---|
-| <img src="image/wifi/01-home.png" width="320"> | **1. Switch on the OSSM and the remote.** The OSSM accepts WiFi settings during the first 2 minutes, while it stands still. The remote controls it over ESP-NOW as always. |
-| <img src="image/wifi/03-checking.png" width="320"> | **2. The remote checks the home WiFi.** It tries to join the network from `src/wifi_secrets.h` (up to 15 s). The option is greyed out meanwhile. |
-| <img src="image/wifi/04-not-found.png" width="320"> | **Not reachable:** direct only. The remote checks again at the next start. |
-| <img src="image/wifi/05-available.png" width="320"> | **3. Reachable:** the option can be used. Unticked it stays direct. |
-| <img src="image/wifi/06-searching.png" width="320"> | **4. Tick WiFi and press Save.** The remote stays on the home WiFi and looks for the OSSM over Bluetooth. ESP-NOW keeps working meanwhile. |
-| <img src="image/wifi/07-joining.png" width="320"> | **5. Sent.** The Bluetooth link is paired and encrypted (LE Secure Connections) before the network name and password are sent. The OSSM switches right away and joins the network. |
-| <img src="image/wifi/08-connected.png" width="320"> | **6. Connected.** Both are on the router's channel and ESP-NOW keeps working. The OSSM reports its address: open it in a browser for the live viewer. Both remember the choice. |
+| <img src="image/wifi/01-home.png" width="320"> | Top left: green **OSSM** when the OSSM answers over ESP-NOW, with the WiFi symbol when the home WiFi is used. Tap it for the viewer QR code. |
+| <img src="image/wifi/01b-home-no-ossm.png" width="320"> | Grey **No OSSM** when the OSSM has not been heard for 12 seconds. |
+| <img src="image/wifi/01c-patterns.png" width="320"> | Select Pattern shows every pattern of the OSSM. |
+
+### Setting Up The WiFi
+
+| | |
+|---|---|
+| <img src="image/wifi/02-not-configured.png" width="320"> | **1. Settings → WiFi setup.** Shown while no network is set up. |
+| <img src="image/wifi/12-wifi-setup.png" width="320"> | **2. Scan the QR code** to join the remote's setup network (a new password every time). Your phone opens the setup page by itself; else open http://192.168.4.1. Tap the screen to cancel; it also closes after 5 minutes. |
+| <img src="image/wifi/14-setup-page.png" width="200"> | **3. Pick your network** (the list shows the networks the remote sees), enter the password and press Save. |
+| <img src="image/wifi/13-wifi-saved.png" width="320"> | **4. Saved.** The setup network closes. *Setup* next to the WiFi option changes the network later. |
+
+Instead of steps 1-4 you can also put the network in `src/wifi_secrets.h` (copy
+`src/wifi_secrets.example.h`) before flashing; the setup overrides it.
+
+### Choosing Direct Or Home WiFi
+
+The OSSM accepts the WiFi choice during the first 2 minutes after it is switched on, while it
+stands still. It needs `OSSM_WEBSOCKET=1` in its `.env` (see the ossm-rs docs).
+
+| | |
+|---|---|
+| <img src="image/wifi/03-direct.png" width="320"> | **Direct** (unticked). The remote does not use the WiFi, so ESP-NOW is never interrupted. |
+| <img src="image/wifi/06-searching.png" width="320"> | **Tick WiFi and press Save.** The remote joins the network and looks for the OSSM over Bluetooth. |
+| <img src="image/wifi/07-joining.png" width="320"> | The Bluetooth link is paired and encrypted (LE Secure Connections) before the network name and password are sent. The OSSM joins the network right away. |
+| <img src="image/wifi/08-connected.png" width="320"> | **Connected.** Both are on the router's channel. Tap the address for the QR code. Both remember the choice and check it at every start. |
+| <img src="image/wifi/11-viewer-qr.png" width="320"> | **Viewer QR code.** Opens the live viewer with control. Anyone who scans it can control the OSSM until it restarts, so only show it to people you trust. |
+| <img src="image/wifi/04-checking.png" width="320"> | With home WiFi chosen, the remote joins the network at every start. |
+| <img src="image/wifi/05-not-found.png" width="320"> | **Not reachable:** direct only until the next start (the OSSM falls back by itself after 30 seconds). |
 | <img src="image/wifi/09-restart.png" width="320"> | **Too late?** After 2 minutes, or while it moves, the OSSM refuses new settings. Restart the OSSM and press Save again. |
 | <img src="image/wifi/10-back-direct.png" width="320"> | **Back to direct:** untick WiFi and press Save. Both go back to channel 1. |
-| <img src="image/wifi/02-not-configured.png" width="320"> | **Without `src/wifi_secrets.h`** the option is not shown. |
-
-With home WiFi chosen, both check at every start: the remote sends the choice again once it has
-joined the network, and an OSSM that cannot reach the network within 30 s works directly until
-its next start. So when the WiFi is down, both end up direct on channel 1.
 
 ```mermaid
 sequenceDiagram
     participant R as M5 remote
     participant O as OSSM
     participant W as Home WiFi router
-    participant P as Phone / PC
-    Note over O: switched on: settings accepted for 2 min
+    participant P as Phone
+    Note over O: switched on: WiFi choice accepted for 2 min
     R->>O: ESP-NOW control (channel 1)
-    R->>W: start: try to join (up to 15 s)
-    alt not reachable
-        Note over R: WiFi greyed out: direct
-    else reachable
-        Note over R: Settings: tick WiFi, Save
-        R->>O: Bluetooth: find OSSM, pair (encrypted)
-        R->>O: Bluetooth: home WiFi + SSID + password
-        O->>W: join home WiFi
-        O-->>R: Bluetooth: status "home:192.168.1.42"
-        R->>O: ESP-NOW control (router channel)
-        P->>O: http://192.168.1.42 live viewer
-    end
+    R->>O: Bluetooth: read pattern list
+    Note over R: Settings: tick WiFi, Save
+    R->>W: join home WiFi
+    R->>O: Bluetooth: pair (encrypted), send network + password
+    O->>W: join home WiFi
+    O-->>R: Bluetooth: address + control code
+    R->>O: ESP-NOW control (router channel)
+    Note over R: tap status: QR code
+    P->>O: http://192.168.1.42/#code=… live viewer with control
 ```
 
 Staying on the home WiFi uses some more battery.
