@@ -1,6 +1,7 @@
 #include "home_wifi.h"
 
 #include <Arduino.h>
+#include <Preferences.h>
 #include <WiFi.h>
 #include <esp_wifi.h>
 
@@ -32,14 +33,33 @@ enum class State {
 static State state = State::NotConfigured;
 static bool wanted = false;
 static unsigned long connectStart = 0;
+static char ssid[33] = "";
+static char password[65] = "";
 
-const char *homeWifiSsid() { return HOME_WIFI_SSID; }
-const char *homeWifiPassword() { return HOME_WIFI_PASSWORD; }
+bool homeWifiConfigured() { return ssid[0] != '\0'; }
+const char *homeWifiSsid() { return ssid; }
+const char *homeWifiPassword() { return password; }
+
+// The network from the WiFi setup, or else from src/wifi_secrets.h
+static void loadCredentials() {
+  Preferences prefs;
+  prefs.begin("home-wifi", true);
+  String storedSsid = prefs.getString("ssid", "");
+  String storedPassword = prefs.getString("password", "");
+  prefs.end();
+  if (storedSsid.length() > 0) {
+    strlcpy(ssid, storedSsid.c_str(), sizeof(ssid));
+    strlcpy(password, storedPassword.c_str(), sizeof(password));
+  } else {
+    strlcpy(ssid, HOME_WIFI_SSID, sizeof(ssid));
+    strlcpy(password, HOME_WIFI_PASSWORD, sizeof(password));
+  }
+}
 
 static void connect() {
-  Serial.printf("Home WiFi: connecting to '%s'\n", HOME_WIFI_SSID);
+  Serial.printf("Home WiFi: connecting to '%s'\n", ssid);
   WiFi.setAutoReconnect(true);
-  WiFi.begin(HOME_WIFI_SSID, HOME_WIFI_PASSWORD);
+  WiFi.begin(ssid, password);
   connectStart = millis();
 }
 
@@ -60,13 +80,28 @@ static void useConnection() {
 
 void homeWifiBegin(bool useHomeWifi) {
   wanted = useHomeWifi;
-  if (strlen(HOME_WIFI_SSID) == 0) {
+  loadCredentials();
+  if (!homeWifiConfigured()) {
     state = State::NotConfigured;
-    return;
+  } else if (useHomeWifi) {
+    connect();
+    state = State::Checking;
+  } else {
+    // Only tried when the user chooses home WiFi, so ESP-NOW is not interrupted at start
+    state = State::Off;
   }
-  // Always try once, to know whether home WiFi can be offered
-  connect();
-  state = State::Checking;
+}
+
+void homeWifiSetCredentials(const char *newSsid, const char *newPassword) {
+  Preferences prefs;
+  prefs.begin("home-wifi", false);
+  prefs.putString("ssid", newSsid);
+  prefs.putString("password", newPassword);
+  prefs.end();
+  if (state == State::Connected || state == State::Checking || state == State::Reconnecting) {
+    goDirect();
+  }
+  homeWifiBegin(wanted);
 }
 
 void homeWifiSetEnabled(bool useHomeWifi) {
@@ -74,7 +109,7 @@ void homeWifiSetEnabled(bool useHomeWifi) {
   if (state == State::Connected && !useHomeWifi) {
     goDirect();
     state = State::Off;
-  } else if (state == State::Off && useHomeWifi) {
+  } else if ((state == State::Off || state == State::Unavailable) && useHomeWifi) {
     connect();
     state = State::Reconnecting;
   }
@@ -106,7 +141,7 @@ void homeWifiUpdate() {
           state = State::Off;
         }
       } else if (timedOut) {
-        Serial.printf("Home WiFi: '%s' not reachable, direct only\n", HOME_WIFI_SSID);
+        Serial.printf("Home WiFi: '%s' not reachable, direct only\n", ssid);
         goDirect();
         state = State::Unavailable;
       }
@@ -116,7 +151,7 @@ void homeWifiUpdate() {
       if (connected) {
         useConnection();
       } else if (timedOut) {
-        Serial.printf("Home WiFi: '%s' not reachable, direct only\n", HOME_WIFI_SSID);
+        Serial.printf("Home WiFi: '%s' not reachable, direct only\n", ssid);
         goDirect();
         state = State::Unavailable;
       }

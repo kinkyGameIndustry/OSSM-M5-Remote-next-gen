@@ -11,11 +11,12 @@ mkdir -p "$BUILD/obj" "$BUILD/frames" image/wifi
 
 FLAGS=(-O1 -w -DLV_CONF_INCLUDE_SIMPLE -Isrc -I"$LVGL" -I"$LVGL/src")
 i=0
-for f in $(find "$LVGL/src" -name '*.c') src/ui/ui.c src/ui/ui_helpers.c src/ui/image50x50.c tools/render-ui/harness.c; do
+for f in $(find "$LVGL/src" -name '*.c') src/ui/ui.c src/ui/ui_helpers.c src/ui/image50x50.c src/overlay.cpp tools/render-ui/harness.cpp; do
   i=$((i + 1))
   obj="$BUILD/obj/$i.o"
-  [ "$obj" -nt "$f" ] || printf '%s\0' "cc ${FLAGS[*]} -c $f -o $obj"
+  compiler=cc; [[ "$f" == *.cpp ]] && compiler="c++ -std=c++17"
+  [ "$obj" -nt "$f" ] || printf '%s\0' "$compiler ${FLAGS[*]} -c $f -o $obj"
 done | xargs -0 -P 8 -n 1 sh -c
-cc "$BUILD"/obj/*.o -o "$BUILD/render"
+c++ "$BUILD"/obj/*.o -o "$BUILD/render"
 "$BUILD/render" "$BUILD/frames" > /dev/null
 python3 tools/render-ui/to_png.py "$BUILD/frames" image/wifi

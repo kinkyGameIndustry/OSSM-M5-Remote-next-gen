@@ -14,7 +14,10 @@
 #include "main.h"
 #include "Preferences.h"      //EEPROM replacement function
 #include "home_wifi.h"
+#include "language.h"
 #include "ossm_link.h"
+#include "overlay.h"
+#include "wifi_setup.h"
 
 #define LV_CONF_INCLUDE_SIMPLE
 #include <lvgl.h>
@@ -102,6 +105,9 @@ bool touch_disabled = false;
 #define CUMTIME 21
 #define CUMSIZE   22
 #define CUMACCEL  23
+
+// Select a pattern by the OSSM's own index (ossm-rs firmware, see ossm_link.h)
+#define PATTERN_ENGINE 30
 
 #define CONNECT 88
 #define HEARTBEAT 99
@@ -312,7 +318,12 @@ static void event_cb(lv_event_t *e)
 void OnDataSent(const uint8_t *mac_addr, esp_now_send_status_t status) {
 }
 
+// When the OSSM was last heard over ESP-NOW (it sends a heartbeat every 5 s)
+volatile unsigned long lastOssmMessage = 0;
+static const unsigned long OSSM_TIMEOUT_MS = 12000;
+
 void OnDataRecv(const uint8_t * mac, const uint8_t *incomingData, int len) {
+  lastOssmMessage = millis();
   memcpy(&incomingcontrol, incomingData, sizeof(incomingcontrol));
 
   if(incomingcontrol.esp_target == M5_ID && Ossm_paired == false){
@@ -406,6 +417,25 @@ void connectbutton(lv_event_t * e)
     }
 }
 
+// Without a network only a "WiFi setup" button, else the WiFi checkbox,
+// its status and a small "Setup" button to change the network
+void showWifiOption(bool configured)
+{
+  if (configured) {
+    lv_obj_clear_flag(ui_homewifi, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_clear_flag(ui_wifistatus, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_set_x(ui_wifisetup, 250);
+    lv_obj_set_width(ui_wifisetup, 62);
+    lv_label_set_text(lv_obj_get_child(ui_wifisetup, 0), T_WIFISETUP);
+  } else {
+    lv_obj_add_flag(ui_homewifi, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_add_flag(ui_wifistatus, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_set_x(ui_wifisetup, 10);
+    lv_obj_set_width(ui_wifisetup, 150);
+    lv_label_set_text(lv_obj_get_child(ui_wifisetup, 0), T_WIFISETUP_FIRST);
+  }
+}
+
 // The WiFi option in the settings screen:
 // - no src/wifi_secrets.h: hidden
 // - checking or not reachable: greyed out, direct only
@@ -417,19 +447,26 @@ void updateWifiStatus()
   HomeWifiAvailability availability = homeWifiAvailability();
 
   if (first || availability != previous) {
-    if (availability == HomeWifiAvailability::NotConfigured) {
-      lv_obj_add_flag(ui_homewifi, LV_OBJ_FLAG_HIDDEN);
-      lv_obj_add_flag(ui_wifistatus, LV_OBJ_FLAG_HIDDEN);
-    } else if (availability == HomeWifiAvailability::Available) {
+    bool configured = availability != HomeWifiAvailability::NotConfigured;
+    showWifiOption(configured);
+    if (availability == HomeWifiAvailability::Available) {
       lv_obj_clear_state(ui_homewifi, LV_STATE_DISABLED);
-      // Make sure the OSSM uses the home WiFi too (it only accepts this shortly after it is switched on)
-      if (home_wifi) ossmLinkSend(true);
     } else {
       lv_obj_add_state(ui_homewifi, LV_STATE_DISABLED);
+    }
+    // Sync with the OSSM once the home WiFi is known: send the choice, and
+    // read its patterns, address and control code
+    // (with home WiFi in use it syncs below, when the connection comes up)
+    if (availability == HomeWifiAvailability::Unavailable && home_wifi) {
+      ossmLinkSync(OssmLinkMode::Keep);
     }
     previous = availability;
     first = false;
   }
+  // Home WiFi chosen: sync when the connection comes up (also after a check)
+  static bool wasInUse = false;
+  if (homeWifiInUse() && !wasInUse && home_wifi && !first) ossmLinkSync(OssmLinkMode::Home);
+  wasInUse = homeWifiInUse();
 
   const char *status;
   switch (availability) {
@@ -437,7 +474,7 @@ void updateWifiStatus()
     case HomeWifiAvailability::Unavailable: status = "WiFi not found: direct"; break;
     case HomeWifiAvailability::Available:
       status = ossmLinkStatus();
-      if (status[0] == '\0') status = home_wifi ? "Home WiFi" : "WiFi available";
+      if (status[0] == '\0') status = home_wifi ? "Home WiFi" : "Tick to use WiFi";
       break;
     default: status = ""; break;
   }
@@ -475,7 +512,9 @@ void savesettings(lv_event_t * e)
     home_wifi = home_wifi_new;
     m5prf.putBool("HomeWifi", home_wifi);
     homeWifiSetEnabled(home_wifi);
-    ossmLinkSend(home_wifi);
+    // Home WiFi: sent once the remote joined the network (updateWifiStatus)
+    if (!home_wifi) ossmLinkSync(OssmLinkMode::Direct);
+    else if (homeWifiInUse()) ossmLinkSync(OssmLinkMode::Home);
   }
 
 	if(lv_obj_has_state(ui_ejectaddon, LV_STATE_CHECKED) == 1){
@@ -559,13 +598,81 @@ void ejectcreampie(lv_event_t * e){
   } 
 }
 
+// Whether the roller shows the OSSM's own pattern list (see applyPatterns)
+bool engine_patterns = false;
+
 void savepattern(lv_event_t * e){
   pattern = lv_roller_get_selected(ui_PatternS);
   lv_roller_get_selected_str(ui_PatternS,patternstr,0);
   lv_label_set_text(ui_HomePatternLabel,patternstr);
   LogDebug(pattern);
   float patterns = pattern;
-  SendCommand(PATTERN, patterns, OSSM_ID);
+  SendCommand(engine_patterns ? PATTERN_ENGINE : PATTERN, patterns, OSSM_ID);
+}
+
+// Every pattern of an OSSM running ossm-rs (read over Bluetooth), or else the
+// remote's own list. Keeps the selected pattern if it is in both.
+void applyPatterns()
+{
+  static char applied[512] = "";
+  char names[512];
+  bool fromOssm = ossmLinkPatterns(names, sizeof(names));
+  if (!fromOssm) strlcpy(names, T_PATTERN_OPTIONS, sizeof(names));
+  if (strcmp(names, applied) == 0) return;
+  strlcpy(applied, names, sizeof(applied));
+
+  char selected[64];
+  lv_roller_get_selected_str(ui_PatternS, selected, sizeof(selected));
+  lv_roller_set_options(ui_PatternS, names, LV_ROLLER_MODE_NORMAL);
+  engine_patterns = fromOssm;
+
+  // Select the same pattern by name, if the new list has it
+  const char *found = strstr(names, selected);
+  uint32_t index = 0;
+  if (selected[0] != '\0' && found) {
+    for (const char *c = names; c < found; c++) if (*c == '\n') index++;
+  }
+  lv_roller_set_selected(ui_PatternS, index, LV_ANIM_OFF);
+  lv_roller_get_selected_str(ui_PatternS, patternstr, 0);
+  lv_label_set_text(ui_HomePatternLabel, patternstr);
+}
+
+// Opens the viewer QR code when the address is known
+static void showViewerQr(lv_event_t * e)
+{
+  char url[80];
+  if (ossmLinkViewerUrl(url, sizeof(url))) overlayShowViewer(url);
+}
+
+// Whether the WiFi setup panel is shown
+static bool setupPanel = false;
+
+static void startWifiSetup(lv_event_t * e)
+{
+  wifiSetupStart();
+  overlayShowWifiSetup(wifiSetupJoinQr(), wifiSetupApSsid(), wifiSetupApPassword());
+  setupPanel = true;
+}
+
+// Closing the WiFi setup panel ends the setup
+static void overlayClosed()
+{
+  setupPanel = false;
+  if (wifiSetupActive()) wifiSetupStop();
+}
+
+// The connection status at the top of the Home screen; tap it for the viewer QR code
+void updateHomeStatus()
+{
+  bool connected = Ossm_paired && millis() - lastOssmMessage < OSSM_TIMEOUT_MS;
+  char text[40];
+  snprintf(text, sizeof(text), "%s%s", homeWifiInUse() ? LV_SYMBOL_WIFI " " : "", connected ? "OSSM" : "No OSSM");
+  static char shown[40] = "";
+  if (strcmp(text, shown) != 0) {
+    strlcpy(shown, text, sizeof(shown));
+    lv_label_set_text(ui_connect, shown);
+    lv_obj_set_style_text_color(ui_connect, connected ? lv_color_hex(0x5fd38d) : lv_color_hex(0x9a9a9a), 0);
+  }
 }
 
 void homebuttonmevent(lv_event_t * e){
@@ -688,7 +795,19 @@ void setup(){
   lv_roller_get_selected_str(ui_PatternS,patternstr,0);
   lv_label_set_text(ui_HomePatternLabel,patternstr);
 
+  // The OSSM's pattern list from an earlier sync
+  ossmLinkBegin();
+  applyPatterns();
+  // Direct: read the OSSM's patterns once at start (home WiFi syncs when it is joined)
+  if (!home_wifi) ossmLinkSync(OssmLinkMode::Keep);
 
+  // Tap the status for the viewer QR code
+  lv_obj_add_flag(ui_connect, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_add_event_cb(ui_connect, showViewerQr, LV_EVENT_CLICKED, NULL);
+  lv_obj_add_flag(ui_wifistatus, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_add_event_cb(ui_wifistatus, showViewerQr, LV_EVENT_CLICKED, NULL);
+  lv_obj_add_event_cb(ui_wifisetup, startWifiSetup, LV_EVENT_CLICKED, NULL);
+  overlayOnClose(overlayClosed);
 }
 
 void loop()
@@ -712,7 +831,26 @@ void loop()
 
      M5.update();
      homeWifiUpdate();
+     wifiSetupUpdate();
      updateWifiStatus();
+     updateHomeStatus();
+
+     static uint32_t linkGeneration = 0;
+     if (ossmLinkGeneration() != linkGeneration) {
+       linkGeneration = ossmLinkGeneration();
+       applyPatterns();
+     }
+     // The setup closed: after saving, or after it timed out
+     if (setupPanel && !wifiSetupActive()) {
+       setupPanel = false;
+       if (wifiSetupTakeSaved()) {
+         char text[128];
+         snprintf(text, sizeof(text), "The remote now uses %s. Tick WiFi and press Save to use it.", homeWifiSsid());
+         overlayShowMessage("WiFi saved", text);
+       } else {
+         overlayHide();
+       }
+     }
      lv_task_handler();
      Button1.tick();
      Button2.tick();

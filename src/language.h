@@ -36,6 +36,10 @@
 #define T_VIBRATE           "Vibrate"
 #define T_TOUCHSETTING      "Touch Disabled"
 #define T_HOMEWIFI          "WiFi"
+#define T_WIFISETUP         "Setup"
+#define T_WIFISETUP_FIRST   "WiFi setup"
+// The remote's own pattern list, used unless the OSSM sends its own (see ossm_link.h)
+#define T_PATTERN_OPTIONS   "SimpleStroke\nTeasingPounding\nRoboStroke\nHalfnHalf\nDeeper\nStopNGo\nInsist\nKnot"
 
 
 #define T_Patterns          "Pattern:"

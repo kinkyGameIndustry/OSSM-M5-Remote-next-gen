@@ -131,6 +131,7 @@ lv_obj_t * ui_vibrate;
 lv_obj_t * ui_lefty;
 lv_obj_t * ui_homewifi;
 lv_obj_t * ui_wifistatus;
+lv_obj_t * ui_wifisetup;
 lv_group_t * ui_g_menue;
 lv_group_t * ui_g_settings;
 
@@ -1656,7 +1657,7 @@ void ui_Pattern_screen_init(void)
 
     ui_PatternS = lv_roller_create(ui_Pattern);
     lv_roller_set_options(ui_PatternS,
-                          "SimpleStroke\nTeasingPounding\nRoboStroke\nHalfnHalf\nDeeper\nStopNGo\nInsist\nKnot",
+                          T_PATTERN_OPTIONS,
                           LV_ROLLER_MODE_NORMAL);
 
     lv_obj_set_height(ui_PatternS, 119);
@@ -2527,15 +2528,34 @@ void ui_Settings_screen_init(void)
     lv_label_set_text(ui_wifistatus, "");
     lv_label_set_long_mode(ui_wifistatus, LV_LABEL_LONG_WRAP);
 
-    lv_obj_set_width(ui_wifistatus, 182);
+    lv_obj_set_width(ui_wifistatus, 116);
     lv_obj_set_height(ui_wifistatus, LV_SIZE_CONTENT);
 
-    lv_obj_set_x(ui_wifistatus, 133);
+    lv_obj_set_x(ui_wifistatus, 130);
     lv_obj_set_y(ui_wifistatus, 21);
 
     lv_obj_set_align(ui_wifistatus, LV_ALIGN_LEFT_MID);
 
-    lv_obj_set_style_text_font(ui_wifistatus, &lv_font_montserrat_16, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(ui_wifistatus, &lv_font_montserrat_14, LV_PART_MAIN | LV_STATE_DEFAULT);
+
+    // ui_wifisetup: set up the home WiFi from a phone (see wifi_setup.h)
+
+    ui_wifisetup = lv_btn_create(ui_Settings);
+
+    lv_obj_set_width(ui_wifisetup, 62);
+    lv_obj_set_height(ui_wifisetup, 32);
+
+    lv_obj_set_x(ui_wifisetup, 250);
+    lv_obj_set_y(ui_wifisetup, 21);
+
+    lv_obj_set_align(ui_wifisetup, LV_ALIGN_LEFT_MID);
+
+    lv_obj_set_style_bg_color(ui_wifisetup, lv_color_hex(0x83247B), LV_PART_MAIN | LV_STATE_DEFAULT);
+
+    lv_obj_t * ui_wifisetuptext = lv_label_create(ui_wifisetup);
+    lv_label_set_text(ui_wifisetuptext, T_WIFISETUP);
+    lv_obj_set_style_text_font(ui_wifisetuptext, &lv_font_montserrat_14, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_center(ui_wifisetuptext);
 
 }
 
