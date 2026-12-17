@@ -1,8 +1,10 @@
 //EN
-// Language
+// Texts of the UI (src/ui/ui.c uses these names; SquareLine Studio does not).
+// Names follow the OSSM's live viewer: Depth, Stroke, Speed, and the fourth
+// value named per pattern (see sensation.h).
 #define T_HEADER            "OSSM Remote"
 #define T_BLANK             ""
-#define T_MENUE             "Menu"
+#define T_MENU              "Menu"
 #define T_DEMO              "Demo"
 #define T_CONNECT           "Connect"
 #define T_SETTINGS          "Settings"
@@ -10,23 +12,21 @@
 #define T_BATT              "Battery"
 #define T_CREAMPIE          "Pullout"
 #define T_START             "Start/Stop"
-#define T_CUM               "Cum"
 #define T_HOME              "Home"
-#define T_MEN1              "Up"
-#define T_MEN2              "Down"
 #define T_SPEED             "Speed:"
 #define T_DEPTH             "Depth:"
-#define T_MM                " mm"
 #define T_STROKE            "Stroke:"
+// With OSSM-Stroke; with ossm-rs the pattern's own name (sensation.h)
 #define T_SENSATION         "Sensation:"
+// OSSM-Stroke only: hidden with ossm-rs (ui_ossm.cpp)
 #define T_SETUP_DEPTH_I     "Set Depth Interactively"
 #define T_SETUP_DEPTH_F     "Set Depth Fancy"
 #define T_SELECT_PATTERN    "Select Pattern"
-#define T_PATTERN_Button    "Select Pattern \n Menue"
-#define T_RESTART           "Restart"
-#define T_SETUP_TORQE       "Setup Torque"
-#define T_OUT_TORQE         "Outward Torque:"
-#define T_IN_TORQE          "Inward Torque:"
+#define T_PATTERN_Button    "Select Pattern\nhold: Menu"
+// OSSM-Stroke only: hidden with ossm-rs (ui_ossm.cpp)
+#define T_SETUP_TORQUE      "Setup Torque"
+#define T_OUT_TORQUE        "Outward Torque:"
+#define T_IN_TORQUE         "Inward Torque:"
 #define T_EJECT_SETTINGS    "EJECT Settings"
 #define T_EJECT             "EJECT"
 #define T_SAVE              "Save"
@@ -38,25 +38,12 @@
 #define T_HOMEWIFI          "WiFi"
 #define T_WIFISETUP         "Setup"
 #define T_WIFISETUP_FIRST   "WiFi setup"
-// The remote's own pattern list, used unless the OSSM sends its own (see ossm_link.h)
-#define T_PATTERN_OPTIONS   "SimpleStroke\nTeasingPounding\nRoboStroke\nHalfnHalf\nDeeper\nStopNGo\nInsist\nKnot"
+// ossm-rs's patterns in its order (pattern-engine AnyPattern::all_builtin),
+// selected by index. Used until the OSSM sent its own list (see ossm_link.h).
+#define T_PATTERN_OPTIONS   "Simple Stroke\nDeeper\nHalf'n'Half\nHammerjack\nHumanize\nInsist\nJackhammer\nKnot\n" \
+                            "Pull\nPush\nRobo Stroke\nStop'n'Go\nStutter\nTeasing Pounding\nTorque\nNone"
 
+// OSSM-Stroke's patterns, selected by index with CMD_PATTERN (as in 2.2.0)
+#define T_PATTERN_OPTIONS_STROKE "SimpleStroke\nTeasingPounding\nRoboStroke\nHalfnHalf\nDeeper\nStopNGo\nInsist\nKnot"
 
 #define T_Patterns          "Pattern:"
-#define T_SimpleStroke      "Simple Stroke"
-#define T_TeasingPounding   "Teasing or Pounding"
-#define T_RoboStroke        "Robo Stroke"
-#define T_HalfnHalf         "Half 'n' Half"
-#define T_Deeper            "Deeper"
-#define T_StopNGo           "Stop'n'Go"
-#define T_Insist            "Insist"
-#define T_JackHammer        "Jack Hammer"
-#define T_StrokeNibbler     "Stroke Nibbler"
-#define T_Knot              "Knot"
-
-#define T_CUM_SPEED         "CUM Speed"
-#define T_CUM_TIME          "CUM Time"
-#define T_CUM_Volume        "CUM Volume"
-#define T_CUM_Accel         "CUM Force"
-
-#define T_FUCKS_MIN         " F/m"

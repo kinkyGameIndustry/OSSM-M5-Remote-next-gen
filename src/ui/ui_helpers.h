@@ -3,7 +3,7 @@
 // LVGL VERSION: 8.2
 // PROJECT: OSSM-White
 
-#define _OSSM-WHITE_UI_HELPERS_H
+#pragma once
 
 #if __has_include("lvgl.h")
     #include "lvgl.h"

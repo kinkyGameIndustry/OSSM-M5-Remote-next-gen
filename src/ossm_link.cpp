@@ -5,22 +5,20 @@
 #include <Preferences.h>
 
 #include "home_wifi.h"
+#include "ossm_link_codec.h"
 
 // See ossm-rs/ossm docs/websocket-telemetry.md
-static const char *SERVICE_UUID = "522b443a-4f53-534d-0001-420badbabe69";
-static const char *PATTERN_LIST_UUID = "522b443a-4f53-534d-3000-420badbabe69";
-static const char *WIFI_CONFIG_UUID = "522b443a-4f53-534d-4000-420badbabe69";
-static const char *WIFI_STATUS_UUID = "522b443a-4f53-534d-4010-420badbabe69";
-static const char *CONTROL_CODE_UUID = "522b443a-4f53-534d-4020-420badbabe69";
-static const char *ACCESS_KEY_UUID = "522b443a-4f53-534d-4030-420badbabe69";
-
-static const uint8_t PAYLOAD_VERSION = 1;
-static const uint8_t MODE_DIRECT = 0;
-static const uint8_t MODE_HOME = 1;
+static const char *SERVICE_UUID = OSSM_SERVICE_UUID;
+static const char *PATTERN_LIST_UUID = OSSM_PATTERN_LIST_UUID;
+static const char *WIFI_CONFIG_UUID = OSSM_WIFI_CONFIG_UUID;
+static const char *WIFI_STATUS_UUID = OSSM_WIFI_STATUS_UUID;
+static const char *CONTROL_CODE_UUID = OSSM_CONTROL_CODE_UUID;
+static const char *ACCESS_KEY_UUID = OSSM_ACCESS_KEY_UUID;
 
 static const unsigned long SEARCH_TIMEOUT_MS = 60000;
-// How long to wait for the OSSM to report its IP address
-static const unsigned long CONNECT_WAIT_MS = 20000;
+// How long to wait for the OSSM to report its IP address: it looks for the
+// network for up to 10 s and tries to join it for up to 15 s
+static const unsigned long CONNECT_WAIT_MS = 40000;
 
 static const size_t MAX_PATTERNS_TEXT = 512;
 
@@ -37,6 +35,14 @@ static char statusCopy[48] = "";
 // "http://<ip>/#key=<43 characters>&code=<6 digits>"
 static char viewerUrl[OSSM_LINK_URL_SIZE] = "";
 static char patterns[MAX_PATTERNS_TEXT] = "";
+
+// What earlier syncs learned, kept across restarts: once on the home WiFi the
+// OSSM turns Bluetooth off, so the remote cannot ask it again.
+// Only used by the link task (and ossmLinkBegin before it starts).
+static std::string savedKey;
+static std::string savedCode;
+static std::string savedAddress;  // IP address on the home WiFi; empty: unknown
+static bool savedHome = false;    // whether the OSSM was last seen on the home WiFi
 
 static void setShared(char *dst, size_t size, const char *value) {
   portENTER_CRITICAL(&lock);
@@ -67,43 +73,27 @@ uint32_t ossmLinkGeneration() { return generation; }
 bool ossmLinkViewerUrl(char *out, size_t size) { return getShared(viewerUrl, out, size); }
 bool ossmLinkPatterns(char *out, size_t size) { return getShared(patterns, out, size); }
 
-static bool isHome(const std::string &value) { return value.rfind("home:", 0) == 0; }
+static bool isHome(const std::string &value) { return ossmStatusIsHome(value); }
 
 // "direct", "home:connecting", "home:unavailable" or "home:<ip>" from the OSSM
 static void showOssmStatus(const std::string &value) {
   char text[48];
-  if (value == "direct") {
-    snprintf(text, sizeof(text), "OSSM: direct");
-  } else if (value == "home:connecting") {
-    snprintf(text, sizeof(text), "OSSM: joining WiFi");
-  } else if (value == "home:unavailable") {
-    snprintf(text, sizeof(text), "OSSM: no WiFi, direct");
-  } else if (isHome(value)) {
-    // The address on its own line, so it does not wrap in the middle
-    snprintf(text, sizeof(text), "OSSM:\n%s", value.c_str() + 5);
-  } else {
-    snprintf(text, sizeof(text), "OSSM: %s", value.c_str());
-  }
+  ossmStatusText(value, text, sizeof(text));
   setStatus(text);
 }
 
-// The names from the OSSM's pattern list JSON: [{"name":"Simple Stroke","idx":0},...]
-static void parsePatterns(const std::string &json, char *out, size_t size) {
-  out[0] = '\0';
-  size_t len = 0;
-  const std::string key = "\"name\":\"";
-  for (size_t pos = json.find(key); pos != std::string::npos; pos = json.find(key, pos)) {
-    pos += key.size();
-    size_t end = json.find('"', pos);
-    if (end == std::string::npos) break;
-    std::string name = json.substr(pos, end - pos);
-    if (len + name.size() + 2 > size) break;
-    if (len > 0) out[len++] = '\n';
-    memcpy(out + len, name.c_str(), name.size());
-    len += name.size();
-    out[len] = '\0';
-    pos = end;
-  }
+// The viewer address from what is known; none while the OSSM is not on the home WiFi
+static void updateViewerUrl() {
+  char url[OSSM_LINK_URL_SIZE] = "";
+  if (savedHome && !savedKey.empty()) ossmViewerUrl(savedAddress, savedKey, savedCode, url, sizeof(url));
+  setShared(viewerUrl, sizeof(viewerUrl), url);
+}
+
+static void saveString(const char *name, const std::string &value) {
+  Preferences prefs;
+  prefs.begin("ossm-link", false);
+  prefs.putString(name, value.c_str());
+  prefs.end();
 }
 
 static void storePatterns(const char *text) {
@@ -118,25 +108,13 @@ void ossmLinkBegin() {
   Preferences prefs;
   prefs.begin("ossm-link", true);
   String cached = prefs.getString("patterns", "");
+  savedKey = prefs.getString("key", "").c_str();
+  savedCode = prefs.getString("code", "").c_str();
+  savedAddress = prefs.getString("address", "").c_str();
+  savedHome = prefs.getBool("home", false);
   prefs.end();
   setShared(patterns, sizeof(patterns), cached.c_str());
-}
-
-static size_t buildPayload(bool home, uint8_t *out) {
-  size_t len = 0;
-  out[len++] = PAYLOAD_VERSION;
-  if (!home) {
-    out[len++] = MODE_DIRECT;
-    return len;
-  }
-  out[len++] = MODE_HOME;
-  for (const char *value : {homeWifiSsid(), homeWifiPassword()}) {
-    size_t n = strlen(value);
-    out[len++] = (uint8_t)n;
-    memcpy(out + len, value, n);
-    len += n;
-  }
-  return len;
+  updateViewerUrl();
 }
 
 static bool findOssm(NimBLEAddress &address) {
@@ -169,7 +147,15 @@ static void syncOnce(OssmLinkMode mode) {
   if (mode != OssmLinkMode::Keep) setStatus("Searching OSSM...");
   NimBLEAddress address;
   if (!findOssm(address)) {
-    if (!requested && mode != OssmLinkMode::Keep) setStatus("OSSM not found");
+    if (requested) return;
+    if (savedHome && !savedAddress.empty()) {
+      // Most likely on the home WiFi, where it turns Bluetooth off
+      char text[48];
+      snprintf(text, sizeof(text), "OSSM (saved):\n%s", savedAddress.c_str());
+      setStatus(text);
+    } else if (mode != OssmLinkMode::Keep) {
+      setStatus("OSSM not found");
+    }
     return;
   }
 
@@ -200,12 +186,24 @@ static void syncOnce(OssmLinkMode mode) {
   // Every pattern of this firmware, selected by its index
   if (listChar) {
     char names[MAX_PATTERNS_TEXT];
-    parsePatterns(listChar->readValue(), names, sizeof(names));
+    ossmParsePatterns(listChar->readValue(), names, sizeof(names));
     if (names[0] != '\0') storePatterns(names);
   }
 
   // Encrypt the link before the password is sent and the control code is read
   bool paired = client->secureConnection();
+
+  // The key the viewer needs and the code that unlocks control. Only readable
+  // over the encrypted link; read before the WiFi changes, as the OSSM turns
+  // Bluetooth off once it is on the home WiFi.
+  if (paired && keyChar) {
+    std::string key = keyChar->readValue();
+    if (!key.empty() && key != savedKey) saveString("key", savedKey = key);
+  }
+  if (paired && codeChar) {
+    std::string code = codeChar->readValue();
+    if (code != savedCode) saveString("code", savedCode = code);
+  }
 
   std::string current = statusChar->readValue();
   if (mode != OssmLinkMode::Keep && isHome(current) != home) {
@@ -215,8 +213,14 @@ static void syncOnce(OssmLinkMode mode) {
       NimBLEDevice::deleteClient(client);
       return;
     }
-    uint8_t payload[4 + 32 + 64];
-    size_t len = buildPayload(home, payload);
+    uint8_t payload[OSSM_WIFI_PAYLOAD_MAX];
+    size_t len = ossmWifiPayload(home, homeWifiSsid(), homeWifiPassword(), payload, sizeof(payload));
+    if (len == 0) {
+      setStatus("WiFi name or password too long");
+      client->disconnect();
+      NimBLEDevice::deleteClient(client);
+      return;
+    }
     if (!config->writeValue(payload, len, true)) {
       // Only accepted shortly after the OSSM was switched on, while it stands still
       setStatus("Restart OSSM, then Save");
@@ -229,30 +233,31 @@ static void syncOnce(OssmLinkMode mode) {
 
   // Wait for the OSSM to join the WiFi, to show its address
   unsigned long start = millis();
-  while (isHome(current) && current == "home:connecting" && millis() - start < CONNECT_WAIT_MS && !requested) {
+  while (current == "home:connecting" && millis() - start < CONNECT_WAIT_MS && !requested &&
+         client->isConnected()) {
     delay(1000);
     current = statusChar->readValue();
   }
   showOssmStatus(current);
   succeeded = mode == OssmLinkMode::Keep || isHome(current) == home;
 
-  // The viewer address, with the key the WebSocket needs and the code that
-  // unlocks control. Both are only readable over the encrypted link.
-  std::string key = paired && keyChar ? keyChar->readValue() : "";
-  std::string code = paired && codeChar ? codeChar->readValue() : "";
-  char url[OSSM_LINK_URL_SIZE] = "";
-  if (isHome(current) && current != "home:connecting" && current != "home:unavailable") {
-    int len = snprintf(url, sizeof(url), "http://%s/", current.c_str() + 5);
-    const char *sep = "#";
-    if (!key.empty()) {
-      len += snprintf(url + len, sizeof(url) - len, "%skey=%s", sep, key.c_str());
-      sep = "&";
+  // Where the viewer is (unless the status could not be read)
+  if (!current.empty()) {
+    bool homeNow = isHome(current);
+    if (homeNow != savedHome) {
+      savedHome = homeNow;
+      Preferences prefs;
+      prefs.begin("ossm-link", false);
+      prefs.putBool("home", savedHome);
+      prefs.end();
     }
-    if (!code.empty() && len < (int)sizeof(url)) {
-      snprintf(url + len, sizeof(url) - len, "%scode=%s", sep, code.c_str());
+    std::string address = ossmStatusAddress(current);
+    // Keep the last address while the OSSM is still joining
+    if (!homeNow || !address.empty()) {
+      if (address != savedAddress) saveString("address", savedAddress = address);
     }
   }
-  setShared(viewerUrl, sizeof(viewerUrl), url);
+  updateViewerUrl();
 
   client->disconnect();
   NimBLEDevice::deleteClient(client);

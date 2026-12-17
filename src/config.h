@@ -4,8 +4,7 @@
 uint8_t CUM_Address[] = {0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
 
 
-#define OSSM_ID  1 //OSSM_ID Default can be changed with M5 Remote in the Future will be Saved in EPROOM
-#define M5_ID 99 //M5_ID Default can be changed with M5 Remote in the Future will be Saved in EPROOM
+// OSSM_ID and M5_ID: see m5_protocol.h
 #define BATTERY_CHARGE_CURRENT 1000 // Charge current, must be one of AXP192::CHGCurrent
 
 #ifdef ARDUINO_M5STACK_CORES3

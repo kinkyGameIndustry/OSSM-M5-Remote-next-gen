@@ -1399,7 +1399,7 @@ void ui_Menue_screen_init(void)
 
     lv_obj_set_align(ui_STorqeL, LV_ALIGN_CENTER);
 
-    lv_label_set_text(ui_STorqeL, T_SETUP_TORQE);
+    lv_label_set_text(ui_STorqeL, T_SETUP_TORQUE);
 
     lv_obj_set_style_text_color(ui_STorqeL, lv_color_hex(0xFFFFFF), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_opa(ui_STorqeL, 255, LV_PART_MAIN | LV_STATE_DEFAULT);
@@ -1513,7 +1513,7 @@ void ui_Pattern_screen_init(void)
 
     lv_obj_set_align(ui_PatternButtonLText, LV_ALIGN_CENTER);
 
-    lv_label_set_text(ui_PatternButtonLText, T_MENUE);
+    lv_label_set_text(ui_PatternButtonLText, T_MENU);
 
     lv_obj_set_style_text_color(ui_PatternButtonLText, lv_color_hex(0xFFFFFF), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_opa(ui_PatternButtonLText, 255, LV_PART_MAIN | LV_STATE_DEFAULT);
@@ -1809,7 +1809,7 @@ void ui_Torqe_screen_init(void)
 
     lv_obj_set_align(ui_TorqeButtonRText, LV_ALIGN_CENTER);
 
-    lv_label_set_text(ui_TorqeButtonRText, T_MENUE);
+    lv_label_set_text(ui_TorqeButtonRText, T_MENU);
 
     lv_obj_set_style_text_color(ui_TorqeButtonRText, lv_color_hex(0xFFFFFF), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_opa(ui_TorqeButtonRText, 255, LV_PART_MAIN | LV_STATE_DEFAULT);
@@ -1826,7 +1826,7 @@ void ui_Torqe_screen_init(void)
 
     lv_obj_set_align(ui_outtroqelabel, LV_ALIGN_LEFT_MID);
 
-    lv_label_set_text(ui_outtroqelabel, T_OUT_TORQE);
+    lv_label_set_text(ui_outtroqelabel, T_OUT_TORQUE);
 
     lv_obj_set_style_text_font(ui_outtroqelabel, &lv_font_montserrat_20, LV_PART_MAIN | LV_STATE_DEFAULT);
 
@@ -1916,7 +1916,7 @@ void ui_Torqe_screen_init(void)
 
     lv_obj_set_align(ui_introqelabel, LV_ALIGN_LEFT_MID);
 
-    lv_label_set_text(ui_introqelabel, T_IN_TORQE);
+    lv_label_set_text(ui_introqelabel, T_IN_TORQUE);
 
     lv_obj_set_style_text_font(ui_introqelabel, &lv_font_montserrat_20, LV_PART_MAIN | LV_STATE_DEFAULT);
 
@@ -2176,7 +2176,7 @@ void ui_EJECTSettings_screen_init(void)
 
     lv_obj_set_align(ui_EJECTButtonRText, LV_ALIGN_CENTER);
 
-    lv_label_set_text(ui_EJECTButtonRText, T_MENUE);
+    lv_label_set_text(ui_EJECTButtonRText, T_MENU);
 
     lv_obj_set_style_text_color(ui_EJECTButtonRText, lv_color_hex(0xFFFFFF), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_opa(ui_EJECTButtonRText, 255, LV_PART_MAIN | LV_STATE_DEFAULT);
@@ -2364,7 +2364,7 @@ void ui_Settings_screen_init(void)
 
     lv_obj_set_align(ui_SettingsButtonRText, LV_ALIGN_CENTER);
 
-    lv_label_set_text(ui_SettingsButtonRText, T_MENUE);
+    lv_label_set_text(ui_SettingsButtonRText, T_MENU);
 
     lv_obj_set_style_text_color(ui_SettingsButtonRText, lv_color_hex(0xFFFFFF), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_opa(ui_SettingsButtonRText, 255, LV_PART_MAIN | LV_STATE_DEFAULT);

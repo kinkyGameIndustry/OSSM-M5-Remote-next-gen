@@ -10,3 +10,6 @@ src/wifi_secrets.h
 
 # UI renderer build output
 tools/render-ui/build/
+
+# Host test build output
+test/host/build/

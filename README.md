@@ -39,15 +39,26 @@ The remote does **not** work with the official OSSM firmware. The machine needs 
 | ossm-rs without WiFi | Control (start/stop, speed, depth, stroke, sensation) and patterns. The WiFi option stays off |
 | [OSSM-Stroke](https://github.com/ortlof/OSSM-Stroke) by ortlof ([online flasher](https://openlust.org/lust-remote/lustremote-firmware/)) | The original feature set, including torque, the depth setup and EJECT |
 
-With ossm-rs, *Setup Torque*, *Set Depth Interactively/Fancy* and EJECT have no effect: that
-firmware does not offer them. The cable remote is not used with any of these.
+🆕 The remote **detects the firmware by itself** and adapts:
+
+- **ossm-rs** marks its ESP-NOW heartbeat with a command the original protocol does not have
+  (older ossm-rs builds are recognised by their Bluetooth service). The remote then shows the
+  machine's own pattern list, names the fourth knob per pattern like the live viewer, and hides
+  *Setup Torque* and *Set Depth Interactively/Fancy*: ossm-rs has no such settings (its
+  *Torque* pattern takes the force from the fourth knob).
+- **OSSM-Stroke**, or no machine heard yet: everything as in remote version 2.2.0, with its
+  8 patterns, *Setup Torque*, the depth setup and a plain *Sensation*.
+
+The remote remembers the firmware it saw last, so the screens do not change at every start.
+The EJECT add-on is not supported with ossm-rs. The cable remote is not used with any of these.
 
 ## Quick Start
 
 1. Switch on the OSSM.
 2. Switch on the remote. The start screen appears.
-3. Press **Connect** (press the left knob, or tap it). The Home screen opens; top left turns green **OSSM** as soon
-   as the machine answers.
+3. The remote finds the OSSM by itself within a few seconds and opens the Home screen; top left
+   turns green **OSSM** as soon as the machine answers. **Connect** (press the left knob, or tap
+   it) searches at once.
 4. Turn **Speed**, **Depth** and **Stroke** up from 0 (start slow), then press **Start/Stop**
    (the key in the middle). The first start makes the machine find its zero point (homing); then it
    plays the pattern.
@@ -67,11 +78,11 @@ Everything can also be tapped, unless *Touch Disabled* is set.
 | Knob 1 | Speed | |
 | Knob 2 | Depth: how far in the machine goes | |
 | Knob 3 | Stroke: how long each stroke is | |
-| Knob 4 | Sensation: changes the pattern, its meaning depends on the pattern | Scroll |
+| Knob 4 | Sensation: what it does depends on the pattern. 🆕 With ossm-rs it is named like in the live viewer, e.g. *Force* in Torque, *Steps* in Deeper, *Pause length* in Stop'n'Go | Scroll |
 | Press left knob | *Pullout* (EJECT only) | Left choice on screen |
 | Key (middle) | **Start/Stop** | Middle choice on screen |
 | Press right knob | Open *Select Pattern* | Right choice on screen |
-| Press right knob, hold | Sensation back to 0 (neutral) | |
+| Press right knob, hold | The fourth value back to 0 (neutral) | |
 | Press right knob twice | Link depth and stroke: turning depth moves the stroke with it, so the shallowest point stays put. Double press again to unlink | |
 
 Turning a knob quickly changes the value in bigger steps. The remote vibrates on every press (can be switched off in Settings).
@@ -91,26 +102,26 @@ The images are rendered from the remote's own UI code, so they match the device
 
 | | |
 |---|---|
-| <img src="image/wifi/01-home.png" width="320"> | The main screen: the four settings, the current pattern and Start/Stop. 🆕 Top left shows whether the machine is reachable: green **OSSM** when it answers, with the WiFi symbol when the home WiFi is used. Tap it to show the viewer QR code. |
+| <img src="image/wifi/01-home.png" width="320"> | The main screen: the four settings, the current pattern and Start/Stop. Speed in mm/s and depth and stroke in mm, up to the machine's own limits. 🆕 With ossm-rs the fourth value shows its name and meaning in the current pattern, like the live viewer (here: the knot's position); with OSSM-Stroke it is *Sensation*. 🆕 Top left shows whether the machine is reachable: green **OSSM** when it answers, with the WiFi symbol when the home WiFi is used. Tap it to show the viewer QR code. |
 | <img src="image/wifi/01b-home-no-ossm.png" width="320"> | 🆕 Grey **No OSSM** when the machine has not answered for 12 seconds: it is off, out of range or on another WiFi channel. |
 
 ### Select Pattern
 
 | | |
 |---|---|
-| <img src="image/wifi/01c-patterns.png" width="320"> | Scroll with knob 4, choose with the key in the middle. 🆕 With ossm-rs the list comes from the machine itself, so it always shows all of its patterns (16 today) with their own names, and the chosen pattern is exactly the one that plays. With other firmware the remote's own list of 8 is shown. |
+| <img src="image/wifi/01c-patterns.png" width="320"> | Scroll with knob 4, choose with the key in the middle. 🆕 With ossm-rs the list comes from the machine itself, so it always shows all of its patterns (16 today) with their own names, and the chosen pattern is exactly the one that plays. Until the remote has talked to the machine over Bluetooth it shows its own copy of the same list. With OSSM-Stroke the remote's list of 8 is shown, as before. |
 
 ### Menu
 
 | | |
 |---|---|
-| <img src="image/wifi/00b-menu.png" width="320"> | Opens the other screens: depth setup, *Select Pattern*, *Setup Torque* and *EJECT Settings* (when EJECT is enabled). |
+| <img src="image/wifi/00b-menu.png" width="320"> | Opens *Select Pattern* and *EJECT Settings* (when EJECT is enabled). Hold the right knob on Home to get here. With OSSM-Stroke also the depth setup and *Setup Torque*, and holding the right knob here restarts the OSSM, as before. |
 
 ### Setup Torque
 
 | | |
 |---|---|
-| <img src="image/wifi/00c-torque.png" width="320"> | How hard the machine may push outward and pull inward (knobs 1 and 4). OSSM-Stroke firmware only. |
+| <img src="image/wifi/00c-torque.png" width="320"> | How hard the machine may push outward and pull inward (knobs 1 and 4). OSSM-Stroke firmware only: not shown with ossm-rs. |
 
 ### Settings
 
@@ -226,6 +237,7 @@ network must use the router's channel, which is why the remote joins the network
 | Grey **No OSSM** | Is the OSSM on? With home WiFi: is the router on? If the OSSM is in home WiFi mode but the remote is not (or the other way round), they use different channels: choose the same mode on both (Step 2). |
 | `WiFi not found: direct` | The remote could not join the network at start. Check the router, or set the network up again (*Setup*). |
 | `OSSM not found` | Bluetooth did not find the machine within a minute. Is it on and close by? |
+| `OSSM (saved):` and an address | The machine did not answer over Bluetooth, which it turns off once it is on the home WiFi. The address and the viewer QR code are the ones it reported last. |
 | `Restart OSSM, then Save` | The 2 minute window has passed, or the machine was moving. Switch the OSSM off and on, press Save. |
 | `OSSM: pairing failed` | Try Save again. Restart both if it keeps failing. |
 | `OSSM firmware has no WiFi` | The OSSM runs firmware without the WiFi feature. Build ossm-rs with `OSSM_WEBSOCKET=1`. |
@@ -245,6 +257,10 @@ pio run -e m5stack-core2 -t upload    # Core2
 
 To regenerate the screen images in this README after changing the UI:
 `pio run -e m5stack-cores3 && tools/render-ui/render.sh`.
+
+The link to the OSSM (ESP-NOW packets, Bluetooth service, pattern list, names of the fourth
+value) is tested on a computer against the ossm-rs firmware's own code, without hardware:
+`test/run.sh`, see [test/README.md](test/README.md).
 
 # Building The Hardware
 

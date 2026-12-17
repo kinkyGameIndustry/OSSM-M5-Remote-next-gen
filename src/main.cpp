@@ -15,8 +15,12 @@
 #include "Preferences.h"      //EEPROM replacement function
 #include "home_wifi.h"
 #include "language.h"
+#include "espnow_link.h"
+#include "m5_protocol.h"
+#include "ossm_firmware.h"
 #include "ossm_link.h"
 #include "overlay.h"
+#include "ui_ossm.h"
 #include "wifi_setup.h"
 
 #define LV_CONF_INCLUDE_SIMPLE
@@ -43,9 +47,6 @@ constexpr int32_t VER_RES=240;
 #define LogDebugFormatted(...) ((void)0)
 #endif
 
-#define OFF 0.0
-#define ON 1.0
-
 // Screens 
 
 #define ST_UI_START 0
@@ -62,20 +63,6 @@ int st_screens = ST_UI_START;
 
 
 
-// Menü States
-
-#define CONNECT 0
-#define HOME 1
-#define MENUE 2
-#define MENUE2 3
-#define TORQE 4
-#define PATTERN_MENUE 5
-#define PATTERN_MENUE2 6
-#define PATTERN_MENUE3 7
-#define CUM_MENUE 20
-
-int menuestatus = CONNECT;
-
 // EEPROM replacement function using Non-volatie memory (NVS)
 Preferences m5prf; //initiate an instance of the Preferences library
 
@@ -86,31 +73,7 @@ bool touch_home = false;
 bool home_wifi = false; // connect the OSSM via the home WiFi, see ossm_link.h
 bool touch_disabled = false;
 
-// Command States
-#define CONN 0
-#define SPEED 1
-#define DEPTH 2
-#define STROKE 3
-#define SENSATION 4
-#define PATTERN 5
-#define TORQE_F 6
-#define TORQE_R 7
-#define OFF 10
-#define ON  11
-#define SETUP_D_I 12
-#define SETUP_D_I_F 13
-#define REBOOT 14
-
-#define CUMSPEED 20
-#define CUMTIME 21
-#define CUMSIZE   22
-#define CUMACCEL  23
-
-// Select a pattern by the OSSM's own index (ossm-rs firmware, see ossm_link.h)
-#define PATTERN_ENGINE 30
-
-#define CONNECT 88
-#define HEARTBEAT 99
+// Commands: see m5_protocol.h
 
 int displaywidth;
 int displayheight;
@@ -121,8 +84,8 @@ int S2Pos;
 int S3Pos;
 int S4Pos;
 bool rstate = false;
-int pattern = 2;
-char patternstr[20];
+int pattern = 0;
+char patternstr[32];
 bool onoff = false;
 
 
@@ -169,58 +132,17 @@ ESP32Encoder encoder2;
 ESP32Encoder encoder3;
 ESP32Encoder encoder4;
 
-// Variable to store if sending data was successful
-String success;
-
-float out_esp_speed;
-float out_esp_depth;
-float out_esp_stroke;
-float out_esp_sensation;
-float out_esp_pattern;
-bool out_esp_rstate;
-bool out_esp_connected;
-int out_esp_command;
-float out_esp_value;
-int out_esp_target;
-
-float incoming_esp_speed;
-float incoming_esp_depth;
-float incoming_esp_stroke;
-float incoming_esp_sensation;
-float incoming_esp_pattern;
-bool incoming_esp_rstate;
-bool incoming_esp_connected;
-bool incoming_esp_heartbeat;
-int incoming_esp_target;
-
-typedef struct struct_message {
-  float esp_speed;
-  float esp_depth;
-  float esp_stroke;
-  float esp_sensation;
-  float esp_pattern;
-  bool esp_rstate;
-  bool esp_connected;
-  bool esp_heartbeat;
-  int esp_command;
-  float esp_value;
-  int esp_target;
-} struct_message;
-
-bool Ossm_paired = false;
-
-struct_message outgoingcontrol;
-struct_message incomingcontrol;
-
-esp_now_peer_info_t peerInfo;
-uint8_t OSSM_Address[] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF}; // Broadcast to all ESP32s, upon connection gets updated to the actual address
-
-#define HEARTBEAT_INTERVAL 5000/portTICK_PERIOD_MS	// 5 seconds
+// Broadcast to all ESP32s until an OSSM answers, see espnow_link.h
+static const uint8_t BROADCAST_ADDRESS[] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
 
 // Bool
 
 bool EJECT_On = false;
-bool OSSM_On = false;
+
+// The OSSM's firmware (ossm_firmware.h): ossm-rs, or OSSM-Stroke as in 2.2.0
+OssmFirmware firmware = OssmFirmware::Unknown;
+static const OssmFirmwareProfile &profile() { return ossmFirmwareProfile(firmware); }
+static bool ossmRs() { return firmware == OssmFirmware::OssmRs; }
 
 // Tasks:
 
@@ -315,106 +237,42 @@ static void event_cb(lv_event_t *e)
 
 
 
-void OnDataSent(const uint8_t *mac_addr, esp_now_send_status_t status) {
+// ESP-NOW for espnow_link.cpp
+static bool espNowSend(const uint8_t mac[6], const uint8_t *data, size_t len) {
+  return esp_now_send(mac, data, len) == ESP_OK;
 }
 
-// When the OSSM was last heard over ESP-NOW (it sends a heartbeat every 5 s)
-volatile unsigned long lastOssmMessage = 0;
-static const unsigned long OSSM_TIMEOUT_MS = 12000;
-
-void OnDataRecv(const uint8_t * mac, const uint8_t *incomingData, int len) {
-  lastOssmMessage = millis();
-  memcpy(&incomingcontrol, incomingData, sizeof(incomingcontrol));
-
-  if(incomingcontrol.esp_target == M5_ID && Ossm_paired == false){
-
-    // Remove the existing peer (0xFF:0xFF:0xFF:0xFF:0xFF:0xFF)
-    esp_err_t result = esp_now_del_peer(peerInfo.peer_addr);
-
-    if (result == ESP_OK) {
-
-      memcpy(OSSM_Address, mac, 6); //get the mac address of the sender
-      
-      // Add the new peer
-      memcpy(peerInfo.peer_addr, OSSM_Address, 6);
-      if (esp_now_add_peer(&peerInfo) == ESP_OK) {
-        LogDebugFormatted("New peer added successfully, OSSM addresss : %02X:%02X:%02X:%02X:%02X:%02X\n", OSSM_Address[0], OSSM_Address[1], OSSM_Address[2], OSSM_Address[3], OSSM_Address[4], OSSM_Address[5]);
-        Ossm_paired = true;
-      }
-      else {
-        LogDebug("Failed to add new peer");
-      }
-    }
-    else {
-      LogDebug("Failed to remove peer");
-    }
-
-    
-    if(incomingcontrol.esp_speed > speedlimit){
-      speedlimit = 300;
-    } else (
-    speedlimit = incomingcontrol.esp_speed);
-    LogDebug(speedlimit);
-    maxdepthinmm = incomingcontrol.esp_depth;
-    LogDebug(maxdepthinmm);
-    pattern = incomingcontrol.esp_pattern;
-    LogDebug(pattern);
-    outgoingcontrol.esp_target = OSSM_ID;
-    
-    result = esp_now_send(OSSM_Address, (uint8_t *) &outgoingcontrol, sizeof(outgoingcontrol));
-    LogDebug(result);
-    
-    if (result == ESP_OK) {
-      Ossm_paired = true;
-      lv_label_set_text(ui_connect, "Connected");
-      lv_scr_load_anim(ui_Home, LV_SCR_LOAD_ANIM_FADE_ON,20,0,false);
-    }
+static bool espNowReplacePeer(const uint8_t from[6], const uint8_t to[6]) {
+  esp_now_peer_info_t peer = {};
+  peer.channel = 0;  // the current channel, which follows the home WiFi
+  peer.encrypt = false;
+  memcpy(peer.peer_addr, to, 6);
+  if (esp_now_del_peer(from) != ESP_OK) {
+    LogDebug("Failed to remove peer");
+    return false;
   }
-  switch(incomingcontrol.esp_command)
-    {
-    case OFF: 
-    {
-    OSSM_On = false;
-    }
-    break;
-    case ON:
-    {
-    OSSM_On = true;
-    }
-    break;
-    }
+  if (esp_now_add_peer(&peer) != ESP_OK) {
+    LogDebug("Failed to add new peer");
+    return false;
+  }
+  LogDebugFormatted("New peer added successfully, OSSM address: %02X:%02X:%02X:%02X:%02X:%02X\n", to[0], to[1],
+                    to[2], to[3], to[4], to[5]);
+  return true;
 }
 
-//Sends Commands and Value to Remote device returns ture or false if sended
-bool SendCommand(int Command, float Value, int Target){
-  
-  if(Ossm_paired == true){
+// WiFi task: only hands the packet over, the UI is updated in loop()
+void OnDataRecv(const uint8_t *mac, const uint8_t *incomingData, int len) {
+  espNowLinkReceive(mac, incomingData, len, millis());
+}
 
-    outgoingcontrol.esp_connected = true;
-    outgoingcontrol.esp_command = Command;
-    outgoingcontrol.esp_value = Value;
-    outgoingcontrol.esp_target = Target;
-    esp_err_t result = esp_now_send(OSSM_Address, (uint8_t *) &outgoingcontrol, sizeof(outgoingcontrol));
-  
-    if (result == ESP_OK) {
-      return true;
-    } 
-    else {
-      delay(20);
-      esp_err_t result = esp_now_send(OSSM_Address, (uint8_t *) &outgoingcontrol, sizeof(outgoingcontrol));
-      return false;
-    }
-  }
+// Sends a command to the OSSM; false if not connected or not sent
+bool SendCommand(int Command, float Value) {
+  return espNowLinkSend(Command, Value);
 }
 
 void connectbutton(lv_event_t * e)
 {
-    if(!Ossm_paired){
-      outgoingcontrol.esp_command = HEARTBEAT;
-      outgoingcontrol.esp_heartbeat = true;
-      outgoingcontrol.esp_target = OSSM_ID;
-      esp_err_t result = esp_now_send(OSSM_Address, (uint8_t *) &outgoingcontrol, sizeof(outgoingcontrol));
-    }
+  espNowLinkSearch();
 }
 
 // Without a network only a "WiFi setup" button, else the WiFi checkbox,
@@ -591,50 +449,113 @@ void ejectcreampie(lv_event_t * e){
     depth = 0;
     speed = 0;
     stroke = 0;
-    SendCommand(SETUP_D_I, 0.0, OSSM_ID);
-    SendCommand(DEPTH, depth, OSSM_ID);
+    SendCommand(CMD_SETUP_D_I, 0.0);
+    SendCommand(CMD_DEPTH, depth);
     screenmachine(e);
     EJECT_On = true;
   } 
 }
 
-// Whether the roller shows the OSSM's own pattern list (see applyPatterns)
-bool engine_patterns = false;
-
 void savepattern(lv_event_t * e){
   pattern = lv_roller_get_selected(ui_PatternS);
-  lv_roller_get_selected_str(ui_PatternS,patternstr,0);
+  lv_roller_get_selected_str(ui_PatternS, patternstr, sizeof(patternstr));
   lv_label_set_text(ui_HomePatternLabel,patternstr);
   LogDebug(pattern);
-  float patterns = pattern;
-  SendCommand(engine_patterns ? PATTERN_ENGINE : PATTERN, patterns, OSSM_ID);
+  // ossm-rs: its own list by index (CMD_PATTERN_ENGINE); OSSM-Stroke: CMD_PATTERN
+  SendCommand(profile().patternCommand, (float)pattern);
 }
 
-// Every pattern of an OSSM running ossm-rs (read over Bluetooth), or else the
-// remote's own list. Keeps the selected pattern if it is in both.
+// Index of `name` among the '\n' separated `names`, or -1
+static int patternIndex(const char *names, const char *name)
+{
+  size_t len = strlen(name);
+  int index = 0;
+  for (const char *line = names; ; index++) {
+    const char *end = strchr(line, '\n');
+    size_t lineLen = end ? (size_t)(end - line) : strlen(line);
+    if (len > 0 && lineLen == len && strncmp(line, name, len) == 0) return index;
+    if (!end) return -1;
+    line = end + 1;
+  }
+}
+
+// ossm-rs: every pattern of the OSSM (read over Bluetooth), or else the
+// remote's copy of the same list. OSSM-Stroke: its own list, as in 2.2.0.
+// Keeps the selected pattern if the new list has it.
 void applyPatterns()
 {
   static char applied[512] = "";
   char names[512];
-  bool fromOssm = ossmLinkPatterns(names, sizeof(names));
-  if (!fromOssm) strlcpy(names, T_PATTERN_OPTIONS, sizeof(names));
+  if (!ossmRs() || !ossmLinkPatterns(names, sizeof(names))) strlcpy(names, profile().patterns, sizeof(names));
   if (strcmp(names, applied) == 0) return;
   strlcpy(applied, names, sizeof(applied));
 
-  char selected[64];
-  lv_roller_get_selected_str(ui_PatternS, selected, sizeof(selected));
+  // The pattern chosen last (not what the roller may show unsaved)
+  char selected[sizeof(patternstr)];
+  strlcpy(selected, patternstr, sizeof(selected));
   lv_roller_set_options(ui_PatternS, names, LV_ROLLER_MODE_NORMAL);
-  engine_patterns = fromOssm;
 
-  // Select the same pattern by name, if the new list has it
-  const char *found = strstr(names, selected);
-  uint32_t index = 0;
-  if (selected[0] != '\0' && found) {
-    for (const char *c = names; c < found; c++) if (*c == '\n') index++;
-  }
-  lv_roller_set_selected(ui_PatternS, index, LV_ANIM_OFF);
-  lv_roller_get_selected_str(ui_PatternS, patternstr, 0);
+  int index = patternIndex(names, selected);
+  lv_roller_set_selected(ui_PatternS, index < 0 ? profile().initialPattern : index, LV_ANIM_OFF);
+  int previous = pattern;
+  pattern = lv_roller_get_selected(ui_PatternS);
+  lv_roller_get_selected_str(ui_PatternS, patternstr, sizeof(patternstr));
   lv_label_set_text(ui_HomePatternLabel, patternstr);
+  // ossm-rs: the same pattern may now have another index
+  if (ossmRs() && pattern != previous) SendCommand(CMD_PATTERN_ENGINE, (float)pattern);
+}
+
+// After the OSSM was found, or came back (it may have restarted): it gets the
+// remote's pattern and values, so both show the same (ossm-rs)
+static void sendAllSettings()
+{
+  SendCommand(profile().patternCommand, (float)pattern);
+  SendCommand(CMD_DEPTH, depth);
+  SendCommand(CMD_STROKE, stroke);
+  SendCommand(CMD_SENSATION, sensation);
+  SendCommand(CMD_SPEED, speed);
+}
+
+// The OSSM's limits: ossm-rs from every heartbeat (max speed, travel measured
+// when homing); OSSM-Stroke from the pairing packet as in 2.2.0
+static void applyLimits()
+{
+  float maxSpeed = espNowLinkMaxSpeed();
+  float travel = espNowLinkTravel();
+  if (!profile().limitsFromHeartbeat) {
+    if (!espNowLinkPaired()) return;
+    maxSpeed = ossmStrokeSpeedLimit(speedlimit, espNowLinkPairingSpeed());
+    travel = espNowLinkPairingTravel();
+  }
+  if (maxSpeed > 0 && maxSpeed != speedlimit) {
+    speedlimit = maxSpeed;
+    lv_slider_set_range(ui_homespeedslider, 0, speedlimit);
+    if (speed > speedlimit) speed = speedlimit;
+  }
+  if (travel > 0 && travel != maxdepthinmm) {
+    maxdepthinmm = travel;
+    lv_slider_set_range(ui_homedepthslider, 0, maxdepthinmm);
+    lv_slider_set_range(ui_homestrokeslider, 0, maxdepthinmm);
+    if (depth > maxdepthinmm) depth = maxdepthinmm;
+    if (stroke > maxdepthinmm) stroke = maxdepthinmm;
+  }
+}
+
+// Follows the detected firmware: menu, fourth value, pattern list and command
+static void applyFirmware(bool force)
+{
+  char names[8];
+  OssmFirmware detected = ossmDetectFirmware(espNowLinkHeartbeatKind(), ossmLinkPatterns(names, sizeof(names)), firmware);
+  if (detected == firmware && !force) return;
+  if (detected != firmware && detected != OssmFirmware::Unknown) {
+    m5prf.begin("m5-ctnr", false);
+    m5prf.putUChar("Firmware", (uint8_t)detected);
+    m5prf.end();
+    LogDebugFormatted("OSSM firmware: %s\n", detected == OssmFirmware::OssmRs ? "ossm-rs" : "OSSM-Stroke");
+  }
+  firmware = detected;
+  uiOssmApply(ossmRs());
+  applyPatterns();
 }
 
 // Opens the viewer QR code when the address is known
@@ -664,7 +585,7 @@ static void overlayClosed()
 // The connection status at the top of the Home screen; tap it for the viewer QR code
 void updateHomeStatus()
 {
-  bool connected = Ossm_paired && millis() - lastOssmMessage < OSSM_TIMEOUT_MS;
+  bool connected = espNowLinkConnected(millis());
   char text[40];
   snprintf(text, sizeof(text), "%s%s", homeWifiInUse() ? LV_SYMBOL_WIFI " " : "", connected ? "OSSM" : "No OSSM");
   static char shown[40] = "";
@@ -677,19 +598,20 @@ void updateHomeStatus()
 
 void homebuttonmevent(lv_event_t * e){
   LogDebug("HomeButton");
-  if(OSSM_On == false){
-    SendCommand(ON, 0.0, OSSM_ID);
-  } else if(OSSM_On == true){
-    SendCommand(OFF, 0.0, OSSM_ID);
+  // The OSSM's state from its last ack
+  if (!espNowLinkOssmOn()) {
+    SendCommand(CMD_ON, 0.0);
+  } else {
+    SendCommand(CMD_OFF, 0.0);
   }
 }
 
 void setupDepthInter(lv_event_t * e){
-    SendCommand(SETUP_D_I, 0.0, OSSM_ID);
+    SendCommand(CMD_SETUP_D_I, 0.0);
 }
 
 void setupdepthF(lv_event_t * e){
-    SendCommand(SETUP_D_I_F, 0.0, OSSM_ID);
+    SendCommand(CMD_SETUP_D_I_F, 0.0);
 }
 
 void setup(){
@@ -717,18 +639,16 @@ void setup(){
   if (esp_now_init() != ESP_OK) {
     Serial.println("Error initializing ESP-NOW");
   }
-  // Once ESPNow is successfully Init, we will register for Send CB to
-  // get the status of Trasnmitted packet
-  esp_now_register_send_cb(OnDataSent);
 
-  // register peer
-  peerInfo.channel = 0;  
+  // Search by broadcast until an OSSM answers (espnow_link.h)
+  esp_now_peer_info_t peerInfo = {};
+  peerInfo.channel = 0;  // the current channel
   peerInfo.encrypt = false;
-  // register first peer  
-  memcpy(peerInfo.peer_addr, OSSM_Address, 6);
+  memcpy(peerInfo.peer_addr, BROADCAST_ADDRESS, 6);
   if (esp_now_add_peer(&peerInfo) != ESP_OK){
     Serial.println("Failed to add peer");
   }
+  espNowLinkBegin(EspNowRadio{espNowSend, espNowReplacePeer});
   // Register for a callback function that will be called when data is received
   esp_now_register_recv_cb(OnDataRecv);
 
@@ -791,13 +711,18 @@ void setup(){
   if(home_wifi == true){
   lv_obj_add_state(ui_homewifi, LV_STATE_CHECKED);
   }
-  lv_roller_set_selected(ui_PatternS,2,LV_ANIM_OFF);
-  lv_roller_get_selected_str(ui_PatternS,patternstr,0);
-  lv_label_set_text(ui_HomePatternLabel,patternstr);
-
-  // The OSSM's pattern list from an earlier sync
+  // The OSSM's pattern list from an earlier sync, and the firmware detected last
   ossmLinkBegin();
-  applyPatterns();
+  m5prf.begin("m5-ctnr", true);
+  firmware = (OssmFirmware)m5prf.getUChar("Firmware", (uint8_t)OssmFirmware::Unknown);
+  m5prf.end();
+  // The pattern the OSSM starts with: ossm-rs its first; as 2.2.0 otherwise
+  lv_roller_set_options(ui_PatternS, profile().patterns, LV_ROLLER_MODE_NORMAL);
+  lv_roller_set_selected(ui_PatternS, profile().initialPattern, LV_ANIM_OFF);
+  pattern = profile().initialPattern;
+  lv_roller_get_selected_str(ui_PatternS, patternstr, sizeof(patternstr));
+  lv_label_set_text(ui_HomePatternLabel,patternstr);
+  applyFirmware(true);
   // Direct: read the OSSM's patterns once at start (home WiFi syncs when it is joined)
   if (!home_wifi) ossmLinkSync(OssmLinkMode::Keep);
 
@@ -838,8 +763,18 @@ void loop()
      static uint32_t linkGeneration = 0;
      if (ossmLinkGeneration() != linkGeneration) {
        linkGeneration = ossmLinkGeneration();
+       applyFirmware(false);
        applyPatterns();
      }
+     applyFirmware(false);
+     // The OSSM was found, or came back
+     if (espNowLinkTakeConnected(millis())) {
+       applyLimits();
+       if (profile().resyncOnConnect) sendAllSettings();
+       if (lv_scr_act() == ui_Start) lv_scr_load_anim(ui_Home, LV_SCR_LOAD_ANIM_FADE_ON, 20, 0, false);
+     }
+     if (profile().limitsFromHeartbeat) applyLimits();
+     if (profile().namedSensation) uiOssmShowSensation(patternstr, (int)sensation);
      // The setup closed: after saving, or after it timed out
      if (setupPanel && !wifiSetupActive()) {
        setupPanel = false;
@@ -924,13 +859,13 @@ void loop()
           
           //send speed
           if (changed) {
-            SendCommand(SPEED, speed, OSSM_ID);
+            SendCommand(CMD_SPEED, speed);
           }
         
         
         }else if (lv_slider_get_value(ui_homespeedslider) != speed){ //if slider moved
             speed = lv_slider_get_value(ui_homespeedslider);
-            SendCommand(SPEED, speed, OSSM_ID);
+            SendCommand(CMD_SPEED, speed);
         }
         char speed_v[7];
         dtostrf(speed, 6, 0, speed_v);
@@ -978,13 +913,13 @@ void loop()
           
           //send depth
           if (changed) {
-            SendCommand(DEPTH, depth, OSSM_ID);
-            SendCommand(STROKE, stroke, OSSM_ID);
+            SendCommand(CMD_DEPTH, depth);
+            SendCommand(CMD_STROKE, stroke);
           }
         }else if(lv_slider_get_value(ui_homedepthslider) != depth){
             depth = lv_slider_get_value(ui_homedepthslider);
-            SendCommand(DEPTH, depth, OSSM_ID);
-            SendCommand(STROKE, stroke, OSSM_ID);
+            SendCommand(CMD_DEPTH, depth);
+            SendCommand(CMD_STROKE, stroke);
         }
         char depth_v[7];
         dtostrf(depth, 6, 0, depth_v);
@@ -1025,17 +960,16 @@ void loop()
           
           //send stroke
           if (changed) {
-            SendCommand(STROKE, stroke, OSSM_ID);
-            SendCommand(DEPTH, depth, OSSM_ID);
+            SendCommand(CMD_STROKE, stroke);
+            SendCommand(CMD_DEPTH, depth);
           }
 
         } else if(lv_slider_get_left_value(ui_homestrokeslider) != depth - stroke){
             stroke = depth - lv_slider_get_left_value(ui_homestrokeslider);
-            SendCommand(STROKE, stroke, OSSM_ID);
+            SendCommand(CMD_STROKE, stroke);
         } else if(lv_slider_get_value(ui_homestrokeslider) != depth){
             depth = lv_slider_get_value(ui_homestrokeslider);
-            SendCommand(DEPTH, depth, OSSM_ID);
-            SendCommand(DEPTH, depth, OSSM_ID);
+            SendCommand(CMD_DEPTH, depth);
         }
 
         char stroke_v[7];
@@ -1075,11 +1009,11 @@ void loop()
           }
 
           if (changed) {
-            SendCommand(SENSATION, sensation, OSSM_ID);
+            SendCommand(CMD_SENSATION, sensation);
           }          
         } else if(lv_slider_get_value(ui_homesensationslider) != sensation){
             sensation = lv_slider_get_value(ui_homesensationslider);
-            SendCommand(SENSATION, sensation, OSSM_ID);
+            SendCommand(CMD_SENSATION, sensation);
         }
 
         if(click2_short_waspressed == true){
@@ -1090,7 +1024,7 @@ void loop()
          lv_obj_send_event(ui_HomeButtonR, LV_EVENT_CLICKED, NULL);
         } else if(click3_long_waspressed == true){
           sensation = 0;        //reset sensation to zero
-          SendCommand(SENSATION, sensation, OSSM_ID);
+          SendCommand(CMD_SENSATION, sensation);
         }else if(click3_double_waspressed == true){
           if (dynamicStroke == false){
             dynamicStroke = true;;            /// dynamicStroke = !dynamicStroke; crashes M5 for some reason
@@ -1125,9 +1059,9 @@ void loop()
          lv_obj_send_event(ui_MenueButtonM, LV_EVENT_CLICKED, NULL);
         } else if(click3_short_waspressed == true){
          lv_obj_send_event(lv_group_get_focused(ui_g_menue), LV_EVENT_CLICKED, NULL);
-        } else if(click3_long_waspressed == true){
-         SendCommand(REBOOT, 0, OSSM_ID);
-        } 
+        } else if(click3_long_waspressed == true && profile().reboot){
+         SendCommand(CMD_REBOOT, 0);
+        }
       }
       break;
 
@@ -1157,7 +1091,7 @@ void loop()
       }
       break;
 
-      case ST_UI_Torqe:
+      case ST_UI_Torqe: // OSSM-Stroke only (the menu hides it with ossm-rs)
       {
         if(lv_obj_has_state(ui_lefty, LV_STATE_CHECKED) == 1){
           touch_disabled = true;
@@ -1173,13 +1107,13 @@ void loop()
             } 
             torqe_f_enc = encoder1.getCount();
             torqe_f = fscale(0, Encoder_MAP, 50, 200, torqe_f_enc, 0);
-            SendCommand(TORQE_F, torqe_f, OSSM_ID);
+            SendCommand(CMD_TORQUE_F, torqe_f);
           }
         } else if(lv_slider_get_value(ui_outtroqeslider) != torqe_f){
             torqe_f_enc = fscale(50, 200, 0, Encoder_MAP, torqe_f, 0);
             encoder1.setCount(torqe_f_enc);
             torqe_f = lv_slider_get_value(ui_outtroqeslider);
-            SendCommand(TORQE_F, torqe_f, OSSM_ID);
+            SendCommand(CMD_TORQUE_F, torqe_f);
         }
         char torqe_f_v[7];
         dtostrf((torqe_f*-1), 6, 0, torqe_f_v);
@@ -1196,13 +1130,13 @@ void loop()
             } 
             torqe_r_enc = encoder4.getCount();
             torqe_r = fscale(0, Encoder_MAP, 20, 200, torqe_r_enc, 0);
-            SendCommand(TORQE_R, torqe_r, OSSM_ID);
+            SendCommand(CMD_TORQUE_R, torqe_r);
           }
         } else if(lv_slider_get_value(ui_introqeslider) != torqe_r){
             torqe_r_enc = fscale(20, 200, 0, Encoder_MAP, torqe_r, 0);
             encoder4.setCount(torqe_r_enc);
             torqe_r = lv_slider_get_value(ui_introqeslider);
-            SendCommand(TORQE_R, torqe_r, OSSM_ID);
+            SendCommand(CMD_TORQUE_R, torqe_r);
         }
         char torqe_r_v[7];
         dtostrf(torqe_r, 6, 0, torqe_r_v);
@@ -1248,12 +1182,13 @@ void loop()
           encoder4_enc = encoder4.getCount();
         }
 
+        // The buttons under Save, Home and Menu
         if(click2_short_waspressed == true){
-         lv_obj_send_event(ui_MenueButtonL, LV_EVENT_CLICKED, NULL);
+         lv_obj_send_event(ui_SettingsButtonL, LV_EVENT_CLICKED, NULL);
         } else if(mxclick_short_waspressed == true){
-         lv_obj_send_event(ui_MenueButtonM, LV_EVENT_CLICKED, NULL);
+         lv_obj_send_event(ui_SettingsButtonM, LV_EVENT_CLICKED, NULL);
         } else if(click3_short_waspressed == true){
-         lv_obj_send_event(ui_EJECTButtonR, LV_EVENT_CLICKED, NULL);
+         lv_obj_send_event(ui_SettingsButtonR, LV_EVENT_CLICKED, NULL);
         }
       }
       break;
@@ -1272,13 +1207,9 @@ void loop()
 void espNowRemoteTask(void *pvParameters)
 {
   for(;;){
-    if(Ossm_paired){
-      outgoingcontrol.esp_command = HEARTBEAT;
-      outgoingcontrol.esp_heartbeat = true;
-      outgoingcontrol.esp_target = OSSM_ID;
-      esp_err_t result = esp_now_send(OSSM_Address, (uint8_t *) &outgoingcontrol, sizeof(outgoingcontrol));
-    }
-    vTaskDelay(HEARTBEAT_INTERVAL);
+    // To the OSSM, or a broadcast that finds one
+    espNowLinkHeartbeat();
+    vTaskDelay(ESPNOW_HEARTBEAT_INTERVAL_MS / portTICK_PERIOD_MS);
   }
 }
 
