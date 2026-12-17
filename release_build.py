@@ -30,6 +30,7 @@ def find_platformio():
         shutil.which("platformio.exe"),
         str(Path.home() / ".platformio" / "penv" / "Scripts" / "pio.exe"),
         str(Path.home() / ".platformio" / "penv" / "Scripts" / "platformio.exe"),
+        str(Path.home() / ".platformio" / "penv" / "bin" / "pio"),
     ]
 
     for candidate in candidates:
@@ -93,6 +94,13 @@ def read_flag(flag):
     )
 
     match = pattern.search(text)
+
+    if match:
+        return match.group(1)
+
+    # Build flags in platformio.ini: -D APP_VERSION=\"2.3.0\"
+    ini = Path("platformio.ini").read_text(encoding="utf-8")
+    match = re.search(r"-D\s*" + re.escape(flag) + r'=\\?"?([^"\\\s;]+)', ini)
 
     if match:
         return match.group(1)
