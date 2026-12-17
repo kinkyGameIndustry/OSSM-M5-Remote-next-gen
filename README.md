@@ -11,6 +11,11 @@ features for the Rust firmware [ossm-rs](https://github.com/kinkyGameIndustry/os
 every pattern of the machine, home WiFi, a live viewer on your phone and an encrypted link.
 Features marked 🆕 are new in this fork; everything else works as before.
 
+> [!WARNING]
+> **Not tested yet.** The firmware in this fork has not been tested on a real M5 remote. It
+> builds, but pairing, ESP-NOW control, home WiFi and the viewer QR code are unverified.
+> The printed controller case is untested as well.
+
 Questions and ideas: the KinkyMakers Discord (https://discord.gg/MmpT9xE), channel #m5-remote.
 
 **Contents**
