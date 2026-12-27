@@ -47,6 +47,11 @@ size_t ossmWifiPayload(bool home, const char *ssid, const char *password, uint8_
 
 bool ossmStatusIsHome(const std::string &status) { return status.rfind("home:", 0) == 0; }
 
+bool ossmNeedsWifiWrite(const std::string &status, bool home, bool changed) {
+  return home ? changed || !ossmStatusIsHome(status) || status == "home:unavailable"
+              : ossmStatusIsHome(status);
+}
+
 std::string ossmStatusAddress(const std::string &status) {
   if (!ossmStatusIsHome(status) || status == "home:connecting" || status == "home:unavailable") return "";
   return status.substr(5);

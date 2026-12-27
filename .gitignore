@@ -13,3 +13,6 @@ tools/render-ui/build/
 
 # Host test build output
 test/host/build/
+
+# Firmware images (release_build.py)
+build/

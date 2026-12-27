@@ -75,6 +75,13 @@ static inline struct_message m5HeartbeatPacket() {
   return packet;
 }
 
+// The same, and an OSSM that knows this remote already answers at once
+static inline struct_message m5SearchPacket() {
+  struct_message packet = m5HeartbeatPacket();
+  packet.esp_value = 1.0f;
+  return packet;
+}
+
 // A received packet; false unless it is exactly one packet
 static inline bool m5Decode(const uint8_t *data, int len, struct_message *out) {
   if (data == nullptr || len != (int)sizeof(struct_message)) return false;

@@ -132,6 +132,7 @@ lv_obj_t * ui_lefty;
 lv_obj_t * ui_homewifi;
 lv_obj_t * ui_wifistatus;
 lv_obj_t * ui_wifisetup;
+lv_obj_t * ui_update;
 lv_group_t * ui_g_menue;
 lv_group_t * ui_g_settings;
 
@@ -2556,6 +2557,25 @@ void ui_Settings_screen_init(void)
     lv_label_set_text(ui_wifisetuptext, T_WIFISETUP);
     lv_obj_set_style_text_font(ui_wifisetuptext, &lv_font_montserrat_14, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_center(ui_wifisetuptext);
+
+    // ui_update: firmware updates over WiFi (see remote_update.h)
+
+    ui_update = lv_btn_create(ui_Settings);
+
+    lv_obj_set_width(ui_update, 62);
+    lv_obj_set_height(ui_update, 32);
+
+    lv_obj_set_x(ui_update, 250);
+    lv_obj_set_y(ui_update, 60);
+
+    lv_obj_set_align(ui_update, LV_ALIGN_LEFT_MID);
+
+    lv_obj_set_style_bg_color(ui_update, lv_color_hex(0x83247B), LV_PART_MAIN | LV_STATE_DEFAULT);
+
+    lv_obj_t * ui_updatetext = lv_label_create(ui_update);
+    lv_label_set_text(ui_updatetext, T_UPDATE);
+    lv_obj_set_style_text_font(ui_updatetext, &lv_font_montserrat_14, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_center(ui_updatetext);
 
 }
 

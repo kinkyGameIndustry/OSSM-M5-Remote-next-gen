@@ -16,6 +16,7 @@ struct Entry {
 
 // viewer.js SENSATION, in its order
 static const Entry TABLE[] = {
+    // A pattern until OSSM firmware 2.4, then a switch in the viewer
     {"Torque", "Force", Kind::Force, 0, 0},
     {"Deeper", "Steps", Kind::Steps, 2, 22},
     {"Insist", "Steps", Kind::Steps, 2, 22},

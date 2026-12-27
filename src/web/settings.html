@@ -1,0 +1,371 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OSSM Remote</title>
+<style>
+:root{--back:#121016;--card:#1d1924;--line:#3a3245;--text:#f4f0f7;--muted:#b0a6bd;--accent:#d591d5;--key:#83247b;--ok:#3fbf74;--bad:#ff7a80;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--back);color:var(--text);font:16px/1.5 system-ui,sans-serif}
+[hidden]{display:none!important}
+header{position:sticky;top:0;z-index:5;background:var(--back);border-bottom:1px solid var(--line)}
+header>div,main{max-width:1000px;margin:0 auto;padding:12px 20px}
+header>div{display:flex;flex-wrap:wrap;align-items:center;gap:4px 16px}
+header b{font-size:18px}
+nav{display:flex;gap:4px;overflow-x:auto;flex-basis:100%}
+nav button{background:none;border:0;border-bottom:3px solid transparent;border-radius:0;color:var(--muted);padding:8px 10px;white-space:nowrap}
+nav button[aria-selected=true]{color:var(--text);border-color:var(--accent)}
+#link{color:var(--muted);font-size:14px}
+#link.on{color:var(--ok)}#link.off{color:var(--bad)}
+#lang{margin-left:auto}
+h2{font-size:20px;margin:16px 0 4px}h3{font-size:16px;margin:0 0 8px}
+p{margin:4px 0 12px;color:var(--muted);max-width:70ch}
+.card{background:var(--card);border-radius:12px;padding:18px;margin:14px 0}
+.row{display:grid;grid-template-columns:1fr minmax(150px,240px);gap:4px 20px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.row:first-child{border-top:0}
+.row small{display:block;color:var(--muted)}
+.row>div:last-child{display:flex;gap:10px;align-items:center;justify-content:flex-end}
+.two{display:grid;grid-template-columns:1fr 340px;gap:24px}
+.keys{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px;align-items:center}
+button,select,input[type=text],textarea{font:inherit;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:9px 14px;background:var(--back)}
+select,textarea,input[type=text]{width:100%}
+button{cursor:pointer}button.main{background:var(--key);border-color:var(--key);color:#fff}
+button:disabled,select:disabled,input:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+input[type=range]{width:100%;accent-color:var(--accent)}
+input[type=checkbox]{width:22px;height:22px;accent-color:var(--key)}
+input[type=color]{width:52px;height:34px;padding:2px;border:1px solid var(--line);border-radius:8px;background:none}
+output{min-width:5ch;text-align:right;font-variant-numeric:tabular-nums}
+.colors{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.colors label{display:flex;gap:10px;align-items:center;font-size:14px}
+.preset{display:flex;align-items:center;gap:8px;padding:7px 12px}
+.preset i{width:14px;height:14px;border-radius:50%;margin-right:-10px;border:1px solid #8888}
+.preset span{margin-left:8px}
+#wave{width:100%;height:90px;background:var(--back);border-radius:8px;display:block;margin:12px 0}
+progress{width:100%;height:12px;accent-color:var(--accent)}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--text);color:#1c1622;padding:10px 18px;border-radius:10px;max-width:90vw;z-index:9}
+#toast.bad{background:var(--bad)}
+#login{max-width:400px;margin:12vh auto}
+#code{font-size:28px;letter-spacing:.3em;text-align:center}
+.warn{color:#ffc46b}
+#mock{width:320px;height:240px;position:relative;font-size:14px;overflow:hidden;border-radius:6px;line-height:1.2}
+#mock div{position:absolute;border-radius:9px}
+#mock span{position:absolute;white-space:nowrap}
+#mock .k{display:grid;place-items:center;font-size:16px;height:36px;width:100px;top:200px}
+@media(max-width:760px){.two{grid-template-columns:1fr}.row{grid-template-columns:1fr}.row>div:last-child{justify-content:flex-start}}
+</style>
+</head>
+<body>
+<header id="head" hidden><div><b>OSSM Remote</b><span id="link" role="status"></span>
+<button id="lang" type="button"></button><nav role="tablist" id="tabs"></nav></div></header>
+<main>
+<form id="login" class="card" hidden>
+<h2 data-t="login"></h2><p data-t="loginText"></p>
+<label for="code" data-t="codeLabel"></label>
+<input type="text" id="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off" required>
+<div class="keys"><button class="main" data-t="open"></button><button type="button" id="lang2"></button></div>
+<p id="loginError" class="warn" role="alert"></p>
+</form>
+
+<section id="p-look" hidden>
+<h2 data-t="look"></h2><p data-t="lookText"></p>
+<div class="card two"><div>
+<div class="keys" id="presets" style="margin:0 0 18px"></div>
+<div class="colors" id="colors"></div>
+<p id="contrast" class="warn" role="status"></p>
+<div class="keys"><button class="main" id="themeSet" data-t="themeSet"></button><button id="themeStd" data-t="themeStd"></button></div>
+</div><div><h3 data-t="preview"></h3><div id="mock" aria-hidden="true"></div></div></div>
+</section>
+
+<section id="p-start" hidden>
+<h2 data-t="start"></h2><p data-t="startText"></p>
+<div class="card" id="startRows"></div>
+<div class="card"><h3 data-t="bootText"></h3><p data-t="bootTextHelp"></p>
+<div class="keys" style="margin:0"><input type="text" id="bootText" maxlength="24" style="max-width:320px"><button id="bootTextSet" data-t="save"></button></div></div>
+<div class="card" id="soundCard"><h3 data-t="ownSound"></h3><p data-t="ownSoundText"></p>
+<p id="soundNow"></p>
+<input type="file" id="soundFile" accept="audio/*,.mp3,.wav,.ogg,.m4a,.flac" aria-label="audio">
+<div id="soundEdit" hidden>
+<canvas id="wave" width="900" height="90"></canvas>
+<div class="row"><label for="sFrom" data-t="from"></label><div><input type="range" id="sFrom" min="0" step="0.05"><output id="sFromO"></output></div></div>
+<div class="row"><label for="sLen" data-t="length"></label><div><input type="range" id="sLen" min="0.2" step="0.1"><output id="sLenO"></output></div></div>
+<div class="row"><label for="sGain" data-t="loud"></label><div><input type="range" id="sGain" min="10" max="100" value="80"><output id="sGainO"></output></div></div>
+<div class="keys"><button id="sPlay" data-t="playPc"></button><button class="main" id="sSend" data-t="toRemote"></button></div></div>
+<div class="keys"><button id="sRemote" data-t="playRemote"></button><button id="sReset" data-t="soundStd"></button></div>
+</div></section>
+
+<section id="p-set" hidden><h2 data-t="set"></h2><p data-t="setText"></p>
+<div class="card" id="nameCard" hidden><h3><label for="ossmName" data-t="ossmName"></label></h3><p id="nameHelp"></p>
+<div class="keys" style="margin:0"><input type="text" id="ossmName" maxlength="20" autocomplete="off" spellcheck="false" style="max-width:320px"><button id="nameSet" data-t="save"></button></div></div>
+<div id="setRows"></div></section>
+
+<section id="p-upd" hidden><h2 data-t="upd"></h2><p data-t="updText"></p>
+<div class="card" id="u-remote"></div><div class="card" id="u-ossm"></div></section>
+
+<section id="p-more" hidden><h2 data-t="more"></h2>
+<div class="card"><h3 data-t="connect"></h3><p data-t="connectText"></p>
+<textarea id="paste" rows="3" spellcheck="false" autocomplete="off" aria-label="link"></textarea>
+<div class="keys"><button class="main" id="pasteSet" data-t="connectBtn"></button></div></div>
+<div class="card"><h3 data-t="backup"></h3><p data-t="backupText"></p>
+<div class="keys" style="margin:0"><button id="save" data-t="download"></button><button id="load" data-t="restore"></button>
+<input type="file" id="loadFile" accept=".json" hidden></div></div></section>
+</main>
+<div id="toast" role="status" hidden></div>
+<script>
+"use strict";
+const EN={login:"Open your remote",loginText:"On the remote, open Settings, Settings on a computer. The code is on its screen.",codeLabel:"Code",open:"Open",
+look:"Look",lookText:"Pick a theme or your own colours. STOP stays red and Start green, so you always find them.",preview:"Example",themeSet:"Put on the remote",themeStd:"Standard colours",contrast:"The text is hard to read on this background.",themeDone:"The remote has its new colours",
+start:"Start-up",startText:"What the remote shows and plays when you switch it on.",bootText:"Line under the logo",bootTextHelp:"At most 24 characters, without accents. Empty for no line.",save:"Save",
+ownSound:"Your own start-up sound",ownSoundText:"Choose an audio file (mp3, wav, ogg, m4a...). Your browser cuts and converts it. At most 8 seconds.",nowOwn:"The remote now plays your own sound.",nowStd:"The remote now plays its own tune.",
+from:"Starts at",length:"Length",loud:"Loudness",playPc:"Listen here",toRemote:"Put on the remote",playRemote:"Play on the remote",soundStd:"Back to the tune",soundBad:"Your browser cannot read this file",soundDone:"The sound is on the remote",
+set:"Settings",setText:"Every change goes to the remote right away.",ossmName:"Name of the OSSM",nameHelp:"At most 20 characters, without accents. Empty: {usual}. Visible to others on your WiFi. The remote, the viewer and OST show it.",nameDone:"The OSSM has its name",
+upd:"Updates",updText:"Stop the OSSM first. Keep both switched on during an update. When new firmware does not start, the old one comes back.",installed:"Installed",check:"Check for update",install:"Install",orFile:"Install a file",remoteHint:"A file that ends in -ota.bin.",ossmHint:"The -ota.bin for the board of your OSSM. The motor switches off and the OSSM restarts.",sending:"Sending",
+askRemote:"Install this firmware on the remote? It restarts after that, and you need the new code on its screen.",askOssm:"Update the OSSM? The motor switches off and the OSSM restarts. Make sure nobody is on it.",restarts:"Installed. The remote restarts: open Settings on a computer there again.",noOssm:"No WiFi connection with the OSSM",
+more:"More",connect:"Connect OST or the OSSM",connectText:"Paste the link of OST (Settings, Phone or tablet, Copy link) or the viewer link of the OSSM.",connectBtn:"Connect",connected:"Connected",
+backup:"Save and restore",backupText:"A file with the settings and colours. Not in it: passwords, keys and your sound.",download:"Download",restore:"Restore from file",restored:"Restored",badFile:"This is not a file of this page",
+on:"Connected",off:"The remote does not answer",moving:"The OSSM is running",closed:"Open Settings on a computer on the remote again",saved:"Saved",
+g_screen:"Screen",g_knobs:"Knobs and key",g_limits:"Limits of this remote",g_sound:"Sounds",g_power:"Battery",g_addons:"Add-ons",
+brightness:"Brightness",o_brightness:"Low|Normal|High",touch:"Touch screen",h_touch:"Off: only the knobs and keys work.",swipe:"Swipe down opens",o_swipe:"Off|Quick settings|Patterns|Torque|WiFi|Settings|Streaming",
+shortcut:"Right knob opens",o_shortcut:"Patterns|Torque|WiFi|Settings|Streaming",boost:"Speed with the right knob held",o_boost:"Not faster|2x|3x",vibrate:"Vibrate",
+holdMs:"Hold the key: motor off after",h_holdMs:"STOP itself always works at once.",
+speedCap:"Highest speed",h_speedCap:"Of what your OSSM can do. Only for the knobs of this remote.",depthCap:"Greatest depth",h_depthCap:"Also the longest stroke. Only for the knobs of this remote.",
+sound:"Sound of a tap",o_sound:"Off|Tick|Tap|Drop|Chime",volume:"Volume",o_volume:"Low|Medium|High",tune:"Sound at start-up",fullSound:"Sound when the battery is full",h_fullSound:"Only while the remote is switched on. You hear it when you turn this on.",animation:"Animation at start-up",
+streaming:"OSSM Streaming Tools",h_streaming:"For shows, with a program on your computer. Off: the remote does not connect to it.",eject:"EJECT",h_eject:"Hold the left knob to set depth and stroke to 0.",chargeMa:"Charge current",h_chargeMa:"Not above what your battery allows: too much can cause a fire.",askCharge:"Only when your battery is rated for this current. Too much can damage it or cause a fire. Continue?",
+c0:"Background",c1:"Cards",c2:"Bars",c3:"Text",c4:"Quiet text",c5:"Accent",c6:"Keys"};
+const NL={login:"Open je remote",loginText:"Open op de remote Settings, Settings on a computer. De code staat op het scherm.",codeLabel:"Code",open:"Openen",
+look:"Uiterlijk",lookText:"Kies een thema of je eigen kleuren. STOP blijft rood en Start groen, zodat je ze altijd terugvindt.",preview:"Voorbeeld",themeSet:"Op de remote zetten",themeStd:"Standaardkleuren",contrast:"De tekst is slecht leesbaar op deze achtergrond.",themeDone:"De remote heeft zijn nieuwe kleuren",
+start:"Opstarten",startText:"Wat de remote laat zien en horen als je hem aanzet.",bootText:"Regel onder het logo",bootTextHelp:"Hoogstens 24 tekens, zonder accenten. Leeg voor geen regel.",save:"Opslaan",
+ownSound:"Je eigen opstartgeluid",ownSoundText:"Kies een geluidsbestand (mp3, wav, ogg, m4a...). Je browser knipt het en zet het om. Hoogstens 8 seconden.",nowOwn:"De remote speelt nu je eigen geluid.",nowStd:"De remote speelt nu zijn eigen muziekje.",
+from:"Begint bij",length:"Lengte",loud:"Sterkte",playPc:"Hier beluisteren",toRemote:"Op de remote zetten",playRemote:"Op de remote afspelen",soundStd:"Terug naar het muziekje",soundBad:"Je browser kan dit bestand niet lezen",soundDone:"Het geluid staat op de remote",
+set:"Instellingen",setText:"Elke wijziging gaat meteen naar de remote.",ossmName:"Naam van de OSSM",nameHelp:"Hoogstens 20 tekens, zonder accenten. Leeg: {usual}. Zichtbaar voor anderen op je wifi. De remote, de viewer en OST laten hem zien.",nameDone:"De OSSM heeft zijn naam",
+upd:"Updates",updText:"Stop eerst de OSSM. Laat beide aan tijdens een update. Start nieuwe firmware niet, dan komt de oude terug.",installed:"Geïnstalleerd",check:"Zoek naar update",install:"Installeren",orFile:"Bestand installeren",remoteHint:"Een bestand dat eindigt op -ota.bin.",ossmHint:"De -ota.bin voor het bord van je OSSM. De motor gaat uit en de OSSM herstart.",sending:"Versturen",
+askRemote:"Deze firmware op de remote installeren? Hij herstart daarna, en je hebt de nieuwe code op het scherm nodig.",askOssm:"De OSSM bijwerken? De motor gaat uit en de OSSM herstart. Zorg dat er niemand op is.",restarts:"Geïnstalleerd. De remote herstart: open daar opnieuw Settings on a computer.",noOssm:"Geen WiFi-verbinding met de OSSM",
+more:"Meer",connect:"OST of de OSSM koppelen",connectText:"Plak de link van OST (Instellingen, Telefoon of tablet, Link kopiëren) of de viewer-link van de OSSM.",connectBtn:"Koppelen",connected:"Gekoppeld",
+backup:"Bewaren en terugzetten",backupText:"Een bestand met de instellingen en kleuren. Niet erin: wachtwoorden, sleutels en je geluid.",download:"Downloaden",restore:"Terugzetten uit bestand",restored:"Teruggezet",badFile:"Dit is geen bestand van deze pagina",
+on:"Verbonden",off:"De remote antwoordt niet",moving:"De OSSM loopt",closed:"Open op de remote opnieuw Settings on a computer",saved:"Opgeslagen",
+g_screen:"Scherm",g_knobs:"Knoppen",g_limits:"Grenzen van deze remote",g_sound:"Geluid",g_power:"Batterij",g_addons:"Add-ons",
+brightness:"Helderheid",o_brightness:"Laag|Normaal|Hoog",touch:"Touchscreen",h_touch:"Uit: alleen de knoppen werken.",swipe:"Omlaag vegen opent",o_swipe:"Niets|Snelle instellingen|Patronen|Torque|WiFi|Instellingen|Streaming",
+shortcut:"Rechterknop opent",o_shortcut:"Patronen|Torque|WiFi|Instellingen|Streaming",boost:"Snelheid met rechterknop ingehouden",o_boost:"Niet sneller|2x|3x",vibrate:"Trillen",
+holdMs:"Knop inhouden: motor uit na",h_holdMs:"STOP zelf werkt altijd meteen.",
+speedCap:"Hoogste snelheid",h_speedCap:"Van wat je OSSM kan. Alleen voor de knoppen van deze remote.",depthCap:"Grootste diepte",h_depthCap:"Ook de langste slag. Alleen voor de knoppen van deze remote.",
+sound:"Geluid van een tik",o_sound:"Uit|Tick|Tap|Drop|Chime",volume:"Volume",o_volume:"Laag|Middel|Hoog",tune:"Geluid bij opstarten",fullSound:"Geluid als de batterij vol is",h_fullSound:"Alleen als de remote aanstaat. Je hoort het als je dit aanzet.",animation:"Animatie bij opstarten",
+streaming:"OSSM Streaming Tools",h_streaming:"Voor shows, met een programma op je computer. Uit: de remote verbindt er niet mee.",eject:"EJECT",h_eject:"Linkerknop inhouden zet diepte en slag op 0.",chargeMa:"Laadstroom",h_chargeMa:"Niet hoger dan je batterij aankan: te veel kan brand geven.",askCharge:"Alleen als je batterij deze stroom aankan. Te veel kan hem beschadigen of brand geven. Doorgaan?",
+c0:"Achtergrond",c1:"Vlakken",c2:"Balken",c3:"Tekst",c4:"Rustige tekst",c5:"Accent",c6:"Knoppen"};
+// The remote answers in English
+const SAID={"This name is too long":"Deze naam is te lang","The OSSM does not answer":"De OSSM antwoordt niet","The OSSM does not answer. Try again.":"De OSSM antwoordt niet. Probeer het opnieuw.","Switch the OSSM off and on, save again.":"Zet de OSSM uit en aan en sla dan opnieuw op.","The OSSM did not take this name.":"De OSSM nam deze naam niet aan.","Stop the OSSM first":"Stop eerst de OSSM","Wrong code":"Verkeerde code","The remote is busy. Try again":"De remote is bezig. Probeer het opnieuw","An update is running":"Er loopt een update","An update is already running":"Er loopt al een update","This file is not an update for this remote":"Dit bestand is geen update voor deze remote","This file is not an update for this OSSM":"Dit bestand is geen update voor deze OSSM","The OSSM cannot be updated now":"De OSSM kan nu niet worden bijgewerkt","Could not reach GitHub":"GitHub is niet bereikbaar","Checking GitHub...":"Zoeken op GitHub...","A new version is available.":"Er is een nieuwe versie.","This sound is too long":"Dit geluid is te lang","Connected to OST":"Gekoppeld met OST","This is not a link of OST or of the OSSM's viewer":"Dit is geen link van OST of van de viewer van de OSSM","Only letters without accents, numbers and signs":"Alleen letters zonder accenten, cijfers en tekens","The OSSM restarts...":"De OSSM herstart...","Installing. Keep both switched on":"Installeren. Laat beide aan","Downloading. Keep both switched on":"Downloaden. Laat beide aan","Installing. Keep the remote on":"Installeren. Laat de remote aan","No release found on GitHub":"Geen versie gevonden op GitHub","Just updated: try again in 20 seconds":"Net bijgewerkt: probeer het over 20 seconden opnieuw"};
+const $=id=>document.getElementById(id),el=(tag,props={},...kids)=>{const e=Object.assign(document.createElement(tag),props);e.append(...kids);return e};
+const store=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch{return null}};
+let nl=store("lang")?store("lang")==="nl":(navigator.language||"").startsWith("nl"),code="",S=null,tab="look",busy=false,poll=0;
+const t=k=>(nl?NL:EN)[k]??EN[k]??k,said=x=>nl&&SAID[x]||x;
+
+function toast(text,bad){const x=$("toast");x.textContent=text;x.className=bad?"bad":"";x.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>x.hidden=true,bad?6000:2500)}
+async function call(path,body,raw){
+  let r;
+  try{r=await fetch(path,{method:body===undefined?"GET":"POST",headers:{"X-Remote-Code":code,"Content-Type":raw?"application/octet-stream":"application/json"},body:body===undefined?undefined:raw?body:JSON.stringify(body),cache:"no-store"})}
+  catch{throw Error(t("off"))}
+  const d=await r.json().catch(()=>({}));
+  if(!r.ok){const e=Error(said(d.error||t("off")));e.status=r.status;throw e}
+  return d}
+async function act(work,done){
+  if(busy)return;busy=true;
+  try{await work();if(done)toast(t(done))}catch(e){toast(e.message,true)}
+  busy=false;await refresh()}
+
+// ---- Log in, and what the remote says ----
+async function refresh(){
+  clearTimeout(poll);
+  try{
+    S=await call("/api/state");
+    $("link").textContent=t(S.moving?"moving":"on");$("link").className="on";
+    draw();
+  }catch(e){
+    if(e.status===403){logout(e.message);return}
+    $("link").textContent=t("off");$("link").className="off";
+  }
+  poll=setTimeout(refresh,document.hidden?15000:S&&(S.remote.state!=="idle"||S.ossm.state!=="idle")?1000:3000)}
+function logout(why){clearTimeout(poll);code="";S=null;try{sessionStorage.removeItem("code")}catch{}
+  $("head").hidden=true;for(const s of document.querySelectorAll("main>section"))s.hidden=true;$("login").hidden=false;$("loginError").textContent=why||"";$("code").value="";$("code").focus()}
+async function login(given){
+  code=given;
+  try{S=await call("/api/state")}catch(e){logout(e.status===403?e.message+". "+t("closed"):e.message);return}
+  try{sessionStorage.setItem("code",code)}catch{}
+  $("login").hidden=true;$("head").hidden=false;
+  setColors(S.theme);$("bootText").value=S.bootText;
+  show(tab);refresh()}
+$("login").onsubmit=e=>{e.preventDefault();login($("code").value)};
+
+// ---- Tabs and language ----
+const TABS=["look","start","set","upd","more"];
+function show(name){tab=name;for(const x of TABS)$("p-"+x).hidden=x!==name;for(const b of $("tabs").children)b.setAttribute("aria-selected",b.dataset.tab===name);draw()}
+function texts(){
+  document.documentElement.lang=nl?"nl":"en";
+  for(const e of document.querySelectorAll("[data-t]"))e.textContent=t(e.dataset.t);
+  $("lang").textContent=$("lang2").textContent=nl?"English":"Nederlands";
+  $("tabs").replaceChildren(...TABS.map(x=>el("button",{type:"button",role:"tab",textContent:t(x),onclick:()=>show(x)},)));
+  [...$("tabs").children].forEach((b,i)=>{b.dataset.tab=TABS[i];b.setAttribute("aria-selected",TABS[i]===tab)});
+  buildColors();buildRows();buildUpdates()}
+$("lang").onclick=$("lang2").onclick=()=>{nl=!nl;store("lang",nl?"nl":"en");texts();if(S)draw()};
+
+// ---- Look ----
+const PRESETS={Purple:["#121016","#25202e","#453c52","#f4f0f7","#a99fb6","#d591d5","#83247b"],Light:["#f3eef6","#ffffff","#d9cfe0","#1c1622","#6a5f76","#83247b","#83247b"],
+Ocean:["#0b1620","#14283a","#2b4a63","#eaf6ff","#8fb3cc","#5cd0e6","#1c6f94"],Forest:["#0f1711","#1b2a1f","#35503c","#eef7ee","#9dbaa3","#8fd694","#2f7a45"],
+Ember:["#17100d","#2b1c16","#54372a","#fff1e8","#c9a594","#ffa36b","#a8441f"],Rose:["#1a0f14","#2e1a24","#573044","#ffeef5","#caa0b3","#ff8fb8","#b02a63"],
+Neon:["#07070d","#141424","#2c2c4d","#f2f5ff","#9ea4cc","#35f2d0","#5a35e8"],Contrast:["#000000","#1c1c1c","#5a5a5a","#ffffff","#d6d6d6","#ffd84d","#0057d8"]};
+let colors=PRESETS.Purple.slice();
+const hex=n=>"#"+n.toString(16).padStart(6,"0"),num=h=>parseInt(h.slice(1),16);
+const lum=h=>{const c=[1,3,5].map(i=>parseInt(h.substr(i,2),16)/255).map(v=>v<=.03928?v/12.92:((v+.055)/1.055)**2.4);return .2126*c[0]+.7152*c[1]+.0722*c[2]};
+const ratio=(a,b)=>{const[x,y]=[lum(a),lum(b)].sort((p,q)=>q-p);return(x+.05)/(y+.05)};
+const ink=h=>{const n=num(h);return(n>>16)*299+(n>>8&255)*587+(n&255)*114>160000?"#1c1622":"#ffffff"};
+function setColors(list){colors=list.map(x=>typeof x==="number"?hex(x):x);[...$("colors").querySelectorAll("input")].forEach((x,i)=>x.value=colors[i]);mock()}
+function buildColors(){
+  $("presets").replaceChildren(...Object.entries(PRESETS).map(([name,c])=>el("button",{type:"button",className:"preset",onclick:()=>setColors(c)},...[0,5,6].map(i=>{const d=el("i");d.style.background=c[i];return d}),el("span",{textContent:name}))));
+  $("colors").replaceChildren(...colors.map((c,i)=>el("label",{},el("input",{type:"color",value:c,oninput:e=>{colors[i]=e.target.value;mock()}}),t("c"+i))));mock()}
+function mock(){
+  const[back,card,track,text,muted,accent,key]=colors,m=$("mock");m.replaceChildren();m.style.background=back;
+  const box=(x,y,w,h,c,cls)=>{const d=el("div",{className:cls||""});Object.assign(d.style,{left:x+"px",width:w+"px",background:c},cls?{}:{top:y+"px",height:h+"px"});m.append(d);return d};
+  const say=(x,y,s,c,size,right)=>{const d=el("span",{textContent:s});Object.assign(d.style,{top:y+"px",color:c,fontSize:(size||14)+"px"},right?{right:x+"px"}:{left:x+"px"});m.append(d)};
+  const slide=(x,y,w,a,b)=>{box(x,y,w,8,track);box(x+w*a,y,w*(b-a),8,key);if(a)box(x+w*a-9,y-5,18,18,accent);box(x+w*b-9,y-5,18,18,accent)};
+  say(10,5,"OSSM connected",nlGreen,14);box(262,6,46,16,track);say(126,28,"Deeper",text,20);
+  box(6,56,152,72,card);box(162,56,152,72,card);box(6,132,308,62,card);
+  say(16,62,"Speed",muted);say(16,78,"240",text,28);say(172,62,"Steps",muted);say(172,84,"50%",text,20);
+  slide(20,113,124,0,.4);slide(176,113,124,0,.5);
+  say(16,142,"Depth",muted);say(66,137,"150",text,22);say(66,142,"Stroke",muted,14,true);say(14,137,"90",text,22,true);slide(20,176,280,.33,.83);
+  for(const[i,s,c]of[[0,"Menu",key],[1,"Start","#23934f"],[2,"Patterns",key]]){const k=box(6+i*104,0,0,0,c,"k");k.style.width="100px";k.textContent=s;k.style.color=ink(c)}
+  $("contrast").textContent=ratio(back,text)<4.5||ratio(card,text)<4.5||ratio(card,muted)<3?t("contrast"):""}
+const nlGreen="#2fa85f";
+$("themeSet").onclick=()=>act(()=>call("/api/theme",{colors:colors.map(num)}),"themeDone");
+$("themeStd").onclick=()=>act(async()=>{await call("/api/theme",{});S=await call("/api/state");setColors(S.theme)},"themeDone");
+
+// ---- Settings ----
+const range=(unit,step,div=1)=>({range:1,unit,step,div});
+const GROUPS={screen:{brightness:"pick",touch:"box",swipe:"pick"},knobs:{shortcut:"pick",boost:"pick",vibrate:"box",holdMs:range(" s",100,1000)},
+limits:{speedCap:range("%",5),depthCap:range("%",5)},sound:{sound:"pick",volume:"pick",fullSound:"box"},power:{chargeMa:"ma"},addons:{eject:"box",streaming:"box"}};
+const LIMITS={holdMs:[500,3000],speedCap:[10,100],depthCap:[10,100]},FIRST={boost:1};
+const STILL=["speedCap","depthCap","streaming"];
+function control(key,kind){
+  let input,extra=[];const set=v=>act(()=>call("/api/set",{[key]:v}),"saved");
+  if(kind==="box"){input=el("input",{type:"checkbox",onchange:()=>set(input.checked?1:0)})}
+  else if(kind==="pick"){input=el("select",{onchange:()=>set(+input.value)},...t("o_"+key).split("|").map((n,i)=>el("option",{value:i+(FIRST[key]||0),textContent:n})))}
+  else if(kind==="ma"){input=el("select",{onchange:()=>{const v=+input.value;if(v>100&&v>S.settings[key]&&!confirm(t("askCharge"))){input.value=S.settings[key];return}set(v)}})}
+  else{const out=el("output"),label=()=>out.textContent=(input.value/kind.div).toLocaleString(nl?"nl":"en",{maximumFractionDigits:2})+kind.unit;
+    input=el("input",{type:"range",min:LIMITS[key][0],max:LIMITS[key][1],step:kind.step,oninput:label,onchange:()=>set(+input.value)});input.label=label;extra=[out]}
+  input.id="s-"+key;input.dataset.key=key;
+  const row=el("div",{className:"row"},el("label",{htmlFor:input.id},t(key),...(EN["h_"+key]?[el("small",{textContent:t("h_"+key)})]:[])),el("div",{},input,...extra));
+  row.dataset.row=key;return row}
+function buildRows(){
+  $("setRows").replaceChildren(...Object.entries(GROUPS).map(([g,list])=>el("div",{className:"card"},el("h3",{textContent:t("g_"+g)}),el("div",{},...Object.entries(list).map(([k,v])=>control(k,v))))));
+  $("startRows").replaceChildren(control("animation","box"),control("tune","box"));
+}
+function draw(){
+  if(!S)return;
+  for(const row of document.querySelectorAll("[data-row]")){
+    const key=row.dataset.row,value=S.settings[key],input=row.querySelector("[data-key]");
+    row.hidden=value===undefined;if(row.hidden)continue;
+    if(key==="chargeMa"&&input.options.length!==S.currents.length)input.replaceChildren(...S.currents.map(x=>el("option",{value:x,textContent:x+" mA"})));
+    input.disabled=busy||S.moving&&STILL.includes(key);
+    if(document.activeElement===input&&input.type==="range")continue;
+    if(input.type==="checkbox")input.checked=!!value;else input.value=value;
+    if(input.label)input.label()}
+  for(const c of $("setRows").children)c.hidden=![...c.querySelectorAll("[data-row]")].some(r=>!r.hidden);
+  // Not over what is being typed
+  $("nameCard").hidden=S.ossm.name===undefined;$("nameHelp").textContent=t("nameHelp").replace("{usual}",S.ossm.usualName);
+  if(document.activeElement!==$("ossmName")&&S.ossm.name!==undefined&&$("ossmName").dataset.was!==S.ossm.name)$("ossmName").value=$("ossmName").dataset.was=S.ossm.name;
+  $("ossmName").placeholder=S.ossm.usualName;$("nameSet").disabled=busy;
+  $("soundCard").hidden=!S.speaker;$("soundNow").textContent=t(S.ownTune?"nowOwn":"nowStd");$("sReset").disabled=!S.ownTune;
+  for(const id of["themeSet","themeStd","sSend","sRemote","pasteSet"])$(id).disabled=S.moving;
+  drawUpdate("remote",S.version,S.board,true);drawUpdate("ossm",S.ossm.version||"-",S.ossm.board,S.ossm.ready)}
+
+$("nameSet").onclick=()=>act(()=>call("/api/ossm/name",{name:$("ossmName").value.trim()}),"nameDone");
+$("ossmName").onkeydown=e=>{if(e.key==="Enter")$("nameSet").click()};
+
+// ---- Start-up ----
+$("bootTextSet").onclick=()=>act(()=>call("/api/boot-text",{text:$("bootText").value.trim()}),"saved");
+const RATE=16000;let clip=null,player=null;
+const secs=v=>(+v).toLocaleString(nl?"nl":"en",{minimumFractionDigits:1,maximumFractionDigits:1})+" s";
+$("soundFile").onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;
+  try{
+    // Mixed to mono at the remote's rate by the browser itself
+    const whole=await new OfflineAudioContext(1,1,RATE).decodeAudioData(await f.arrayBuffer());
+    if(!whole.length)throw 0;
+    const c=new OfflineAudioContext(1,Math.max(1,Math.ceil(whole.duration*RATE)),RATE),s=c.createBufferSource();s.buffer=whole;s.connect(c.destination);s.start();
+    clip=(await c.startRendering()).getChannelData(0);
+  }catch{clip=null;$("soundEdit").hidden=true;toast(t("soundBad"),true);return}
+  const long=clip.length/RATE,max=Math.min(S.tuneMs/1000,long);
+  $("sFrom").max=Math.max(0,long-.2);$("sFrom").value=0;$("sLen").max=Math.max(.2,max);$("sLen").value=Math.min(max,4);
+  $("soundEdit").hidden=false;wave()};
+function part(){const from=Math.floor($("sFrom").value*RATE);return[from,Math.min(clip.length,from+Math.floor($("sLen").value*RATE))]}
+function wave(){
+  if(!clip)return;
+  $("sFromO").textContent=secs($("sFrom").value);$("sLenO").textContent=secs($("sLen").value);$("sGainO").textContent=$("sGain").value+"%";
+  const c=$("wave"),g=c.getContext("2d"),[a,b]=part(),step=clip.length/c.width;g.clearRect(0,0,c.width,c.height);
+  for(let x=0;x<c.width;x++){let top=0;const from=Math.floor(x*step),to=Math.max(from+1,Math.floor((x+1)*step)),hop=Math.max(1,Math.floor((to-from)/60));
+    for(let i=from;i<to;i+=hop)top=Math.max(top,Math.abs(clip[i]||0));
+    g.fillStyle=from>=a&&from<b?"#d591d5":"#574c66";const h=Math.max(1,top*84);g.fillRect(x,45-h/2,1,h)}}
+for(const id of["sFrom","sLen","sGain"])$(id).oninput=wave;
+// Loudest at the chosen strength, and faded so it does not click
+function samples(){
+  const[a,b]=part(),n=b-a,out=new Int16Array(n);let top=1e-4;for(let i=a;i<b;i++)top=Math.max(top,Math.abs(clip[i]));
+  const gain=$("sGain").value/100*32000/top,rise=Math.min(160,n/4|0),fall=Math.min(RATE*.15|0,n/2|0);
+  for(let i=0;i<n;i++)out[i]=Math.round(clip[a+i]*gain*Math.min(1,i/(rise||1),(n-1-i)/(fall||1)));
+  return out}
+$("sPlay").onclick=async()=>{
+  if(player){player.close();player=null}
+  const s=samples(),c=player=new AudioContext(),b=c.createBuffer(1,s.length,RATE);b.copyToChannel(Float32Array.from(s,v=>v/32768),0);
+  const n=c.createBufferSource();n.buffer=b;n.connect(c.destination);n.start()};
+$("sSend").onclick=()=>act(async()=>{await call("/api/sound",samples().buffer,true);await call("/api/play",{})},"soundDone");
+$("sRemote").onclick=()=>act(()=>call("/api/play",{}));
+$("sReset").onclick=()=>act(()=>call("/api/sound",new Uint8Array(0),true),"saved");
+
+// ---- Updates ----
+function buildUpdates(){
+  for(const who of["remote","ossm"]){
+    const card=$("u-"+who),file=el("input",{type:"file",accept:".bin",hidden:true,onchange:()=>{if(file.files[0])sendFile(who,file.files[0]);file.value=""}});
+    card.replaceChildren(el("h3",{textContent:who==="remote"?"Remote":"OSSM"}),el("p",{className:"now"}),el("p",{className:"text",role:"status"}),el("progress",{max:100,value:0,hidden:true}),
+      el("div",{className:"keys"},el("button",{className:"main go",onclick:()=>go(who)}),el("button",{className:"file",textContent:t("orFile"),onclick:()=>file.click()}),file),el("small",{textContent:t(who+"Hint")}))}}
+let sending=null;
+function drawUpdate(who,version,board,ready){
+  const u=S[who],card=$("u-"+who),q=x=>card.querySelector(x),on=u.state==="installing"||sending===who;
+  q(".now").textContent=t("installed")+": "+version+(board?" ("+board+")":"");
+  if(sending!==who){q(".text").textContent=who==="ossm"&&!ready&&!on?t("noOssm"):said(u.text||"")+(u.state==="available"&&u.latest?" "+u.latest:"");q("progress").value=u.progress}
+  q("progress").hidden=!on;q(".go").textContent=t(u.state==="available"?"install":"check");
+  const no=!!sending||S.moving||S.remote.state==="installing"||S.ossm.state==="installing"||!ready;
+  q(".go").disabled=no||u.state==="checking";q(".file").disabled=no}
+function go(who){
+  const install=S[who].state==="available";
+  if(install&&!confirm(t(who==="remote"?"askRemote":"askOssm")))return;
+  act(()=>call("/api/"+who+(install?"/install":"/check"),{}))}
+function sendFile(who,file){
+  if(sending||!confirm(t(who==="remote"?"askRemote":"askOssm")+"\n\n"+file.name))return;
+  sending=who;draw();const card=$("u-"+who),bar=card.querySelector("progress"),text=card.querySelector(".text"),x=new XMLHttpRequest();
+  x.open("POST","/api/"+who+"/file");x.setRequestHeader("X-Remote-Code",code);x.setRequestHeader("Content-Type","application/octet-stream");
+  x.upload.onprogress=e=>{bar.value=100*e.loaded/e.total;text.textContent=t("sending")+": "+Math.round(bar.value)+"%"};
+  x.onloadend=()=>{sending=null;let d={};try{d=JSON.parse(x.responseText)}catch{}
+    if(x.status===200)toast(t(who==="remote"?"restarts":"saved"));else toast(said(d.error||S[who].text||t("off")),true);
+    refresh()};
+  x.send(file)}
+
+// ---- More ----
+$("pasteSet").onclick=()=>act(async()=>{await postLink();$("paste").value=""},"connected");
+const postLink=async()=>{let r;try{r=await fetch("/api/connect",{method:"POST",headers:{"X-Remote-Code":code,"Content-Type":"text/plain"},body:$("paste").value.trim()})}catch{throw Error(t("off"))}
+  const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(said(d.error||t("off")))};
+$("save").onclick=()=>{const a=el("a",{href:URL.createObjectURL(new Blob([JSON.stringify({ossmRemote:1,settings:S.settings,theme:S.ownTheme?S.theme:null,bootText:S.bootText},null,1)],{type:"application/json"})),download:"ossm-remote.json"});a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+$("load").onclick=()=>$("loadFile").click();
+$("loadFile").onchange=async e=>{
+  const f=e.target.files[0];e.target.value="";if(!f)return;
+  let d;try{d=JSON.parse(await f.text());if(d.ossmRemote!==1||typeof d.settings!=="object")throw 0}catch{toast(t("badFile"),true);return}
+  // Only what this remote has
+  const want=Object.fromEntries(Object.entries(d.settings).filter(([k])=>k in S.settings));
+  if(want.chargeMa>S.settings.chargeMa&&want.chargeMa>100&&!confirm(t("chargeMa")+": "+want.chargeMa+" mA. "+t("askCharge")))delete want.chargeMa;
+  act(async()=>{await call("/api/set",want);await call("/api/theme",Array.isArray(d.theme)?{colors:d.theme}:{});
+    if(typeof d.bootText==="string")await call("/api/boot-text",{text:d.bootText});S=await call("/api/state");setColors(S.theme);$("bootText").value=S.bootText},"restored")};
+
+texts();
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&code)refresh()});
+{const m=/code=(\d{6})/.exec(location.hash);if(m)history.replaceState(null,"",location.pathname);
+ let kept=null;try{kept=sessionStorage.getItem("code")}catch{}
+ if(m||kept)login(m?m[1]:kept);else logout()}
+</script>
+</body>
+</html>

@@ -139,6 +139,7 @@ extern lv_obj_t * ui_lefty;
 extern lv_obj_t * ui_homewifi;
 extern lv_obj_t * ui_wifistatus;
 extern lv_obj_t * ui_wifisetup;
+extern lv_obj_t * ui_update;
 extern lv_group_t * ui_g_menue;
 extern lv_group_t * ui_g_settings;
 

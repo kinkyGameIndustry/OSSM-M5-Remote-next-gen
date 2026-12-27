@@ -38,6 +38,7 @@ size_t ossmWifiPayload(bool home, const char *ssid, const char *password, uint8_
 void ossmStatusText(const std::string &status, char *out, size_t size);
 
 bool ossmStatusIsHome(const std::string &status);
+bool ossmNeedsWifiWrite(const std::string &status, bool home, bool changed);
 // The IP address in "home:<ip>", else empty
 std::string ossmStatusAddress(const std::string &status);
 

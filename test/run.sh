@@ -21,10 +21,28 @@ OSSM="${OSSM_RS:-}"
 if [ -z "$OSSM" ] && [ -d ../ossm-new/ossm/crates/ossm-m5-remote ]; then OSSM=../ossm-new; fi
 if [ -n "$OSSM" ]; then OSSM="$(cd "$OSSM" && pwd)"; fi
 
+# The device link's example frames belong to the ossm-rs repository
+# (docs/device-link.md); here is a copy
+FRAMES="$OSSM/docs/device-link/frames.txt"
+if [ -n "$OSSM" ] && [ -f "$FRAMES" ] && ! cmp -s "$FRAMES" test/vectors/device_link_frames.txt; then
+  if $UPDATE; then cp "$FRAMES" test/vectors/device_link_frames.txt; else
+    echo "test/vectors/device_link_frames.txt is not the one of ossm-rs: run test/run.sh --update"; exit 1
+  fi
+fi
+
 echo "== Remote: build"
-c++ -std=c++17 -Wall -Wextra -Werror -g -fsanitize=address,undefined -DM5_HOST_TEST -Isrc \
-  src/espnow_link.cpp src/ossm_firmware.cpp src/ossm_link_codec.cpp src/sensation.cpp test/host/remote_tests.cpp \
+JSON=.pio/libdeps/m5stack-cores3/ArduinoJson/src
+[ -d "$JSON" ] || { echo "ArduinoJson is missing, run first: pio pkg install -e m5stack-cores3"; exit 1; }
+c++ -std=c++17 -Wall -Wextra -Werror -g -fsanitize=address,undefined -DM5_HOST_TEST -Isrc -isystem "$JSON" \
+  src/espnow_link.cpp src/device_link.cpp src/channel_follow.cpp src/wifi_flow.cpp src/app_access.cpp src/ossm_name.cpp src/onboarding.cpp src/machine_settings.cpp src/machine_view.cpp src/ossm_firmware.cpp \
+  src/ossm_link_codec.cpp src/ost_state.cpp src/sensation.cpp src/update_image.cpp \
+  test/host/remote_tests.cpp test/host/device_link_tests.cpp test/host/wifi_tests.cpp test/host/app_tests.cpp test/host/start_tests.cpp \
   -o "$BUILD/remote_tests"
+
+echo "== Remote: receiving, timer and UI at the same time"
+c++ -std=c++17 -Wall -Wextra -Werror -g -fsanitize=thread -Isrc \
+  src/espnow_link.cpp src/device_link.cpp test/host/thread_test.cpp -o "$BUILD/thread_test"
+"$BUILD/thread_test"
 
 # First run: writes what the remote sends
 "$BUILD/remote_tests" "$BUILD" test/vectors/ossm_to_remote.txt > /dev/null || true
@@ -52,6 +70,11 @@ echo "== OSSM firmware: ossm-m5-remote (ESP-NOW) on the remote's packets"
   OSSM_VECTORS_OUT="$BUILD_ABS/ossm_to_remote.txt" OSSM_PATTERNS_OUT="$BUILD_ABS/ossm_patterns.txt" \
   cargo test -q -p ossm-m5-remote)
 
+echo "== OSSM firmware: pulling out after a STOP (in a copy of the checkout)"
+rsync -a --delete --exclude target --exclude node_modules --exclude dist --exclude .git "$OSSM/" "$BUILD/ossm-copy/"
+cp test/pull_out.rs "$BUILD/ossm-copy/ossm/crates/ossm-m5-remote/tests/"
+(cd "$BUILD/ossm-copy" && CARGO_TARGET_DIR="$BUILD_ABS/target" cargo test -q -p ossm-m5-remote --test pull_out -- --nocapture)
+
 echo "== OSSM firmware: ble-remote (Bluetooth) on the remote's UUIDs and WiFi settings"
 (cd "$OSSM" && M5_REMOTE_VECTOR_DIR="$BUILD_ABS" OSSM_PATTERN_JSON_OUT="$BUILD_ABS/ossm_patterns.json" \
   cargo test -q -p ble-remote --features provisioning)
@@ -65,6 +88,13 @@ fi
 echo "== Viewer: names and values of the fourth slider"
 node test/host/viewer_sensation.mjs "$OSSM/ossm/crates/web-telemetry/assets/viewer.js" > "$BUILD/viewer_sensation.tsv"
 
+node -e '
+  const text = require("fs").readFileSync(process.argv[1], "utf8");
+  const profiles = eval("(" + text.match(/const PROFILES = (\{[\s\S]*?\n\});/)[1] + ")");
+  const keys = ["give", "hold", "attempts", "gspeed", "rspeed", "rforce", "after", "creep", "detect"];
+  for (const [name, p] of Object.entries(profiles)) console.log(name, ...keys.map((key) => p[key]));
+' "$OSSM/ossm/crates/web-telemetry/assets/viewer.js" > "$BUILD/viewer_torque.txt"
+
 echo "== Remote: tests on what the OSSM firmware sends"
 "$BUILD/remote_tests" "$BUILD" "$BUILD/ossm_to_remote.txt" "$BUILD/ossm_patterns.txt" \
-  "$BUILD/viewer_sensation.tsv" "$BUILD/ossm_patterns.json"
+  "$BUILD/viewer_sensation.tsv" "$BUILD/ossm_patterns.json" "$BUILD/viewer_torque.txt"

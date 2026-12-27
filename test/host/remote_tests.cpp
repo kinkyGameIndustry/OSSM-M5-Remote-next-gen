@@ -5,29 +5,46 @@
 //
 //   remote_tests <out dir> <what the OSSM sends> [OSSM pattern names] [viewer expectations]
 //                [OSSM pattern list JSON]
+//
+// The device link's tests are in device_link_tests.cpp; here the OSSMs without it.
 
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
+#include <algorithm>
 #include <fstream>
 #include <map>
 #include <sstream>
 #include <string>
 #include <vector>
 
+#include "battery_full.h"
+#include "power_hold.h"
+#include "boot_tune.h"
 #include "espnow_link.h"
 #include "language.h"
+#include "improv_packet.h"
 #include "m5_protocol.h"
 #include "ossm_firmware.h"
 #include "ossm_link_codec.h"
+#include "ost_state.h"
+#include "resistance.h"
+#include "self_stop.h"
 #include "sensation.h"
+#include "torque_profiles.h"
+#include "update_image.h"
 
 void espNowLinkResetForTest();
+// device_link_tests.cpp
+void testDeviceLink(const std::string &frames, const std::map<std::string, std::vector<uint8_t>> &ossm);
+void testWifi();
+void testApps();
+void testStart();
 
-static int failures = 0;
-static int checks = 0;
+int failures = 0;
+int checks = 0;
 
 #define CHECK(cond)                                                          \
   do {                                                                       \
@@ -154,6 +171,8 @@ static const uint8_t OTHER_OSSM[6] = {0x24, 0x6f, 0x28, 0x44, 0x55, 0x66};
 static const uint8_t BROADCAST_MAC[6] = {0xff, 0xff, 0xff, 0xff, 0xff, 0xff};
 
 static bool fakeSend(const uint8_t mac[6], const uint8_t *data, size_t len) {
+  // OSSM-Stroke and older ossm-rs would misread anything else
+  CHECK(len == sizeof(struct_message));
   if (!radioUp || len != sizeof(struct_message)) return false;
   Sent s;
   memcpy(s.mac, mac, 6);
@@ -169,7 +188,7 @@ static bool fakeReplacePeer(const uint8_t from[6], const uint8_t to[6]) {
 
 static void freshRemote() {
   espNowLinkResetForTest();
-  espNowLinkBegin(EspNowRadio{fakeSend, fakeReplacePeer});
+  espNowLinkBegin(EspNowRadio{fakeSend, fakeReplacePeer, nullptr});
   sent.clear();
   peerChanges.clear();
   radioUp = true;
@@ -184,8 +203,16 @@ static std::vector<uint8_t> bytesOf(const struct_message &p) {
   return std::vector<uint8_t>(b, b + sizeof(p));
 }
 
+// The heartbeat of an ossm-rs before the device link: value 0
+static std::vector<uint8_t> olderHeartbeat(const std::map<std::string, std::vector<uint8_t>> &ossm) {
+  struct_message p;
+  CHECK(m5Decode(ossm.at("heartbeat").data(), (int)ossm.at("heartbeat").size(), &p));
+  p.esp_value = 0;
+  return bytesOf(p);
+}
+
 static void testLink(const std::map<std::string, std::vector<uint8_t>> &ossm) {
-  const std::vector<uint8_t> &heartbeat = ossm.at("heartbeat");
+  const std::vector<uint8_t> heartbeat = olderHeartbeat(ossm);
   const std::vector<uint8_t> &ackOn = ossm.at("ack_on");
   const std::vector<uint8_t> &ackOff = ossm.at("ack_off");
 
@@ -212,7 +239,12 @@ static void testLink(const std::map<std::string, std::vector<uint8_t>> &ossm) {
   CHECK(espNowLinkHeartbeatKind() == EspNowHeartbeat::OssmRs);
   CHECK(espNowLinkConnected(2000));
   CHECK(espNowLinkTakeConnected(2000));   // once: the remote sends its settings
-  CHECK(!espNowLinkTakeConnected(2100));
+  CHECK(espNowLinkTakeResync());
+  CHECK(!espNowLinkTakeConnected(2100) && !espNowLinkTakeResync());
+  // No device link: only 36-byte packets, also from its timer (fakeSend checks)
+  espNowLinkTick(2100);
+  CHECK(!espNowLinkDevice(2100).link && sent.size() == 1);
+  CHECK(espNowLinkCommand(CMD_ON, 0, 0, 2100) == 0 && sent.size() == 1);
 
   // Commands and heartbeats now go to the OSSM only
   sent.clear();
@@ -246,6 +278,9 @@ static void testLink(const std::map<std::string, std::vector<uint8_t>> &ossm) {
   receive(OTHER_OSSM, heartbeat, 14000);
   CHECK(!espNowLinkConnected(3200 + ESPNOW_LINK_TIMEOUT_MS));
 
+  // Weeks later it is still gone
+  for (uint32_t days : {1u, 24u, 26u, 40u, 49u}) CHECK(!espNowLinkConnected(3200 + days * 86400000u));
+
   // The OSSM is gone (off, restarting, out of range): shown, and off
   CHECK(!espNowLinkTakeConnected(3200 + ESPNOW_LINK_TIMEOUT_MS));
   CHECK(!espNowLinkOssmOn());
@@ -255,7 +290,7 @@ static void testLink(const std::map<std::string, std::vector<uint8_t>> &ossm) {
   CHECK(sent.size() == 1 && memcmp(sent[0].mac, OSSM_MAC, 6) == 0);
   // Back (e.g. restarted and re-added the remote): settings are sent again
   receive(OSSM_MAC, heartbeat, 20000);
-  CHECK(espNowLinkTakeConnected(20000));
+  CHECK(espNowLinkTakeConnected(20000) && espNowLinkTakeResync());
   CHECK(peerChanges.size() == 1);  // no second pairing
 
   // A remote that restarts finds the OSSM by its regular heartbeat, without
@@ -337,6 +372,19 @@ static void testFirmware(const std::map<std::string, std::vector<uint8_t>> &ossm
   sent.clear();
   CHECK(espNowLinkSend(ossmFirmwareProfile(f).patternCommand, 2));
   CHECK(sent.size() == 1 && sent[0].packet.esp_command == CMD_PATTERN && sent[0].packet.esp_value == 2.0f);
+  // Never the device link, whatever happens for a minute
+  for (uint32_t now = 100; now < 60000; now += ESPNOW_TICK_MS) {
+    if (now % 5000 == 0) espNowLinkHeartbeat();
+    if (now % 20000 == 0) receive(OSSM_MAC, bytesOf(strokeHeartbeat(1000, 250)), now);
+    if (now == 30000) espNowLinkStop(now);
+    espNowLinkTick(now);
+    espNowLinkTakeConnected(now);
+    CHECK(!espNowLinkDevice(now).link);
+  }
+  int offs = 0;
+  for (const Sent &s : sent) offs += s.packet.esp_command == CMD_OFF;
+  CHECK(offs == 1);
+  receive(OSSM_MAC, bytesOf(strokeHeartbeat(1000, 250)), 200);
   // Once paired, the OSSM's acks count whatever their target (as in 2.2.0)
   receive(OSSM_MAC, bytesOf(m5CommandPacket(CMD_ON, 0, 0)), 200);
   CHECK(espNowLinkOssmOn());
@@ -344,7 +392,7 @@ static void testFirmware(const std::map<std::string, std::vector<uint8_t>> &ossm
   freshRemote();
   receive(OSSM_MAC, ossm.at("ack_on"), 100);
   CHECK(espNowLinkPaired() && espNowLinkHeartbeatKind() == H::None);
-  receive(OSSM_MAC, ossm.at("heartbeat"), 200);
+  receive(OSSM_MAC, olderHeartbeat(ossm), 200);
   CHECK(ossmDetectFirmware(espNowLinkHeartbeatKind(), false, F::Stroke) == F::OssmRs);
   sent.clear();
   CHECK(espNowLinkSend(ossmFirmwareProfile(F::OssmRs).patternCommand, 14));
@@ -441,7 +489,7 @@ static std::vector<std::string> split(const std::string &text, char sep) {
 
 static void testPatterns(const std::string &ossmPatterns, const std::string &ossmJson) {
   std::vector<std::string> fallback = split(T_PATTERN_OPTIONS, '\n');
-  CHECK(fallback.size() == 16);
+  CHECK(fallback.size() == 15);
   if (!ossmPatterns.empty()) {
     // The remote's copy is the OSSM's list, in its order
     std::vector<std::string> engine = split(ossmPatterns, '\n');
@@ -460,6 +508,53 @@ static void testPatterns(const std::string &ossmPatterns, const std::string &oss
   CHECK(names[0] == '\0');
   ossmParsePatterns("[{\"name\":\"A\",\"idx\":0},{\"name\":\"B", names, sizeof(names));
   CHECK_EQ_STR(names, "A");
+}
+
+// ---- Firmware updates ----
+
+static std::string appImage(const std::string &body) {
+  std::string image(32, '\0');
+  image[0] = (char)0xE9;
+  image += std::string("\x32\x54\xCD\xAB", 4);
+  return image + body;
+}
+
+static UpdateImageCheck checked(const std::string &file, size_t piece) {
+  UpdateImageCheck check("OSSM-M5-REMOTE-FW:m5stack-cores3:2.4.0;");
+  for (size_t i = 0; i < file.size(); i += piece) {
+    check.feed((const uint8_t *)file.data() + i, std::min(piece, file.size() - i));
+  }
+  return check;
+}
+
+static void testUpdate() {
+  const std::string mine = "OSSM-M5-REMOTE-FW:m5stack-cores3:2.10.1;";
+  for (size_t piece : {1, 7, 4096}) {
+    UpdateImageCheck good = checked(appImage("abc" + mine + "def"), piece);
+    CHECK(good.ok());
+    CHECK_EQ_STR(good.version(), "2.10.1");
+    // The start of the marker again right before it, and an unfinished one
+    CHECK(checked(appImage("OSSM-M5-REMOSSM-M5-OSSM-M5-REMOTE-FW:m5stack-cores3:2.x" + mine), piece).ok());
+    CHECK(!checked(appImage("OSSM-M5-REMOTE-FW:m5stack-core2:2.10.1;"), piece).ok());
+    CHECK(!checked(appImage("another ESP32 program"), piece).ok());
+    CHECK(!checked(appImage("OSSM-M5-REMOTE-FW:m5stack-cores3:2.10.1"), piece).ok());
+    // The full image for USB: starts with the bootloader
+    CHECK(checked("\xE9" + std::string(100, 'x') + appImage(mine), piece).badHeader());
+    CHECK(checked(std::string(100, '\xFF') + mine, piece).badHeader());
+    CHECK(!checked("", piece).ok());
+  }
+
+  CHECK(updateIsNewer("V2.4.1", "2.4.0") && updateIsNewer("2.10.0", "2.9.9") && updateIsNewer("v3.0.0", "2.9.9"));
+  CHECK(!updateIsNewer("V2.4.0", "2.4.0") && !updateIsNewer("V2.3.9", "2.4.0") && !updateIsNewer("beta", "2.4.0"));
+
+  char tag[UPDATE_VERSION_SIZE], url[224];
+  CHECK(updateTagFromLocation("https://github.com/a/b/releases/tag/V2.4.0", tag, sizeof(tag)));
+  CHECK_EQ_STR(tag, "V2.4.0");
+  CHECK(!updateTagFromLocation("https://github.com/a/b/releases", tag, sizeof(tag)));
+  CHECK(!updateTagFromLocation("https://github.com/a/b/releases/tag/V2.4.0/../x", tag, sizeof(tag)));
+  CHECK(updateAssetUrl("a/b", "V2.4.0", "OSSM-M5-Remote", "m5stack-cores3", 100, url, sizeof(url)));
+  CHECK_EQ_STR(url, "https://github.com/a/b/releases/download/V2.4.0/OSSM-M5-Remote_m5stack-cores3_2-4-0_charge-100mA-ota.bin");
+  CHECK(!updateAssetUrl("a/b", "V2.4.0", "OSSM-M5-Remote", "m5stack-cores3", 100, url, 40));
 }
 
 // ---- The fourth value, against the viewer ----
@@ -508,6 +603,296 @@ static void testSensation(const char *expectationsPath) {
   printf("sensation: %d values compared with the viewer\n", compared);
 }
 
+// Firmware for the OSSM: version, file and image
+static void testOssmUpdate() {
+  CHECK(updateIsNewerOssm("2.5.0", "2.5.0-test.4") && updateIsNewerOssm("2.5.1", "2.5.0") && updateIsNewerOssm("2.10.0", "2.9.9"));
+  CHECK(!updateIsNewerOssm("2.2.16", "2.5.0-test.4") && !updateIsNewerOssm("2.5.0", "2.5.0") && !updateIsNewerOssm("2.5.0", ""));
+  std::string a(64, 'a'), b(64, 'b');
+  std::string sums = a + "  ossm-v2.5.0-ossm-alt.bin\n" + b + "  ossm-v2.5.0-ossm-alt-ota.bin\n" + a + "  x-ossm-v2.5.0-ossm-alt-ota.bin.txt";
+  char sum[65] = "";
+  CHECK(updateFindSum(sums.c_str(), "ossm-v2.5.0-ossm-alt-ota.bin", sum) && b == sum);
+  CHECK(!updateFindSum(sums.c_str(), "ossm-v2.5.0-waveshare-ota.bin", sum) && !updateFindSum("", "x", sum));
+  std::vector<uint8_t> image(200, 0);
+  image[0] = 0xE9;
+  image[12] = 9;
+  image[32] = 0x32, image[33] = 0x54, image[34] = 0xCD, image[35] = 0xAB;
+  memcpy(&image[48], "2.5.0", 5);
+  memcpy(&image[80], "ossm-alt", 8);
+  CHECK(updateIsOssmImage(image.data(), image.size(), "ossm-alt", "2.5.0"));
+  CHECK(!updateIsOssmImage(image.data(), image.size(), "ossm", "2.5.0") && !updateIsOssmImage(image.data(), image.size(), "waveshare", "2.5.0"));
+  CHECK(!updateIsOssmImage(image.data(), image.size(), "ossm-alt", "2.5.1") && !updateIsOssmImage(image.data(), 100, "ossm-alt", "2.5.0"));
+  image[12] = 0;
+  CHECK(!updateIsOssmImage(image.data(), image.size(), "ossm-alt", "2.5.0"));
+}
+
+static OstState ostState(const char *json) {
+  OstState state;
+  CHECK(ostParse(json, &state));
+  return state;
+}
+
+// The Streaming screen: what OST sends to a paired phone
+static void testStreaming() {
+  static const char PLAYING[] = R"({"hold":null,"stopState":"","startupHoming":false,"depthPreview":null,
+    "machine":{"inControl":true,"homing":"homed","motor":"moving","engine":"playing"},"toys":{"route":"ossm","ready":false},
+    "current":{"name":"Caf\u00e9 \ud83d\udd25","remaining":32},"queue":[{"id":1,"message":"x"},{"id":2}],"queueSeconds":130,
+    "obs":{"connected":true,"canSwitch":true,"scene":"Close-up","scenes":["Wide","Close-up"]},"menu":[{"tokens":5}],
+    "voteReady":{"seconds":60},"vote":{"closed":true},"wheel":null,"device":{"role":"control"}})";
+  char line[80];
+  OstState s = ostState(PLAYING);
+  CHECK(s.valid && !s.held && s.inControl && s.homed && !s.motorOff && !s.idle && !s.moderator);
+  CHECK(strcmp(s.current, "Cafe") == 0 && s.remaining == 32 && s.queue == 2);
+  CHECK(s.canSwitch && ostSceneIndex(s) == 1 && strcmp(s.scenes, "Wide\nClose-up") == 0);
+  CHECK(s.voteReady && !s.voteOpen && !s.wheel);
+  CHECK(!ostCanStart(s));  // it already runs
+  ostSummary(s, line, sizeof(line));
+  CHECK(strcmp(line, "Active, 2 waiting (2:10)") == 0);
+
+  // Start, as start-control.js in OST
+  s.held = true;
+  CHECK(ostCanStart(s) && !ostNeedsHoming(s));
+  s.motorOff = true;
+  CHECK(ostCanStart(s) && ostNeedsHoming(s));
+  s.stopUnconfirmed = true;
+  CHECK(!ostCanStart(s));
+  s.stopUnconfirmed = false;
+  s.inControl = false;
+  CHECK(!ostCanStart(s));
+  s.toysOnly = true;
+  CHECK(!ostCanStart(s) && !ostNeedsHoming(s));
+  s.toysReady = true;
+  CHECK(ostCanStart(s));
+  s.homing = true;
+  CHECK(!ostCanStart(s));
+
+  // An empty snapshot is safe: nothing to start
+  CHECK(!s.mayLimit && s.limits[OST_MAX_SPEED] == -1);
+  s = ostState(R"({"machine":{},"queue":[],"device":{"role":"control","limits":true},"limits":{"maxSpeed":0.29,"maxDepth":0.7,"minDepth":0,"maxStroke":1}})");
+  CHECK(s.mayLimit && s.limits[OST_MAX_SPEED] == 29 && s.limits[OST_MAX_DEPTH] == 70 && s.limits[OST_MIN_DEPTH] == 0 && s.limits[OST_MAX_STROKE] == 100);
+  CHECK(ostLimitClamp(s.limits, OST_MIN_DEPTH, 100) == 69 && ostLimitClamp(s.limits, OST_MAX_DEPTH, 0) == 10);
+  CHECK(ostLimitClamp(s.limits, OST_MAX_SPEED, 0) == 5 && ostLimitClamp(s.limits, OST_MAX_SPEED, 101) == 100);
+  s = ostState(R"({"machine":{},"queue":[]})");
+  CHECK(s.valid && !s.held && !ostCanStart(s) && ostSceneIndex(s) == -1);
+  CHECK(!ostParse("{}", &s) && !s.valid);
+  CHECK(!ostParse("{\"machine\":{", &s));
+
+  // More scenes than fit: whole names only
+  std::string many = R"({"machine":{},"queue":[],"obs":{"canSwitch":true,"scene":"x","scenes":[)";
+  for (int i = 0; i < 100; i++) many += (i ? ",\"" : "\"") + std::string(40, 'a') + std::to_string(100 + i) + "\"";
+  s = ostState((many + "]}}").c_str());
+  size_t scenes = std::count(s.scenes, s.scenes + strlen(s.scenes), '\n') + 1;
+  CHECK(strlen(s.scenes) < sizeof(s.scenes) && strlen(s.scenes) == scenes * 44 - 1);
+
+  char plain[8];
+  ostPlainText("  \xF0\x9F\x94\xA5 Ol\xC3\xA9 tip long", plain, sizeof(plain));
+  CHECK(strcmp(plain, "Ole") == 0 || strncmp(plain, "Ole", 3) == 0);
+  ostPlainText("\xC3", plain, sizeof(plain));  // half a sign at the end
+  CHECK(plain[0] == '\0');
+
+  // Links that are pasted on the remote's page
+  OstLink link;
+  CHECK(ostParseLink(" http://192.168.1.20:4851/pair.html#AbC_d-12345678901234567 \n", &link));
+  CHECK(strcmp(link.host, "192.168.1.20") == 0 && link.port == 4851 && strcmp(link.code, "AbC_d-12345678901234567") == 0);
+  CHECK(!ostParseLink("http://8.8.8.8:4851/pair.html#AbC_d-12345678901234567", &link));  // not at home
+  CHECK(!ostParseLink("http://evil.example:4851/pair.html#AbC_d-12345678901234567", &link));
+  CHECK(!ostParseLink("http://192.168.1.20:99999/pair.html#AbC_d-12345678901234567", &link));
+  CHECK(!ostParseLink("http://192.168.1.20:4851/pair.html#", &link));
+  CHECK(!ostParseLink("http://192.168.1.20:4851/pair.html#AbC_d-123456789012\r\nX: y", &link));
+  OssmAccess access;
+  std::string key(43, 'k');
+  CHECK(ossmParseLink(("http://192.168.1.42/#key=" + key + "&code=042137").c_str(), &access));
+  CHECK(strcmp(access.host, "192.168.1.42") == 0 && access.key == key && strcmp(access.code, "042137") == 0);
+  CHECK(ossmParseLink(("http://ossm.local/#key=" + key + "&code=042137").c_str(), &access) && !access.host[0]);
+  CHECK(ossmParseLink(("key=" + key + "&code=042137").c_str(), &access) && !access.host[0]);
+  CHECK(!ossmParseLink(("http://ossm.local.evil.example/#key=" + key + "&code=042137").c_str(), &access));
+  CHECK(!ossmParseLink(("http://192.168.1.42/#key=" + key + "k&code=042137").c_str(), &access));
+  CHECK(!ossmParseLink(("http://192.168.1.42/#key=" + key + "&code=04213").c_str(), &access));
+}
+
+// The Torque profiles must stay those of the live viewer
+static void testTorque(const std::string &viewer) {
+  if (viewer.empty()) return;
+  static const char *const NAMES[] = {"Soft", "Balanced", "Firm", "Persistent"};
+  CHECK(std::count(viewer.begin(), viewer.end(), '\n') == TORQUE_PROFILE_COUNT);
+  for (int i = 0; i < TORQUE_PROFILE_COUNT; i++) {
+    const TorqueProfile &p = TORQUE_PROFILES[i];
+    char line[128];
+    snprintf(line, sizeof(line), "%s %d %d %d %d %d %s %s %d %d\n", NAMES[i], p.give, p.hold, p.attempts, p.gspeed, p.rspeed, p.rforce, p.after, p.creep, p.detect);
+    CHECK(viewer.find(line) != std::string::npos);
+  }
+}
+
+static void testBootTune(const std::string &out) {
+  std::vector<int16_t> tune(BOOT_TUNE_SAMPLES);
+  bootTuneFill(tune.data());
+  int loudest = 0, step = 0;
+  for (size_t i = 1; i < tune.size(); i++) {
+    loudest = std::max(loudest, abs(tune[i]));
+    step = std::max(step, abs(tune[i] - tune[i - 1]));
+  }
+  // Heard, never clipped or wrapped around, and silent at both ends
+  CHECK(loudest > 6000 && loudest < 30000);
+  CHECK(step < 14000);  // 24000 high at 1 kHz is 10000; a wrap 65000
+  CHECK(tune.front() == 0 && abs(tune.back()) < 50);
+  std::ofstream(out + "/boot_tune.raw", std::ios::binary).write((const char *)tune.data(), tune.size() * 2);
+}
+
+static void testBatteryFull() {
+  // `readings` the same; how often it told
+  auto feed = [](BatteryFull &b, int readings, int level, bool charging, bool plugged) {
+    int told = 0;
+    for (int i = 0; i < readings; i++) told += b.add(level, charging, plugged);
+    return told;
+  };
+  BatteryFull b;
+  CHECK(feed(b, 100, 80, true, true) == 0 && !b.full());
+  CHECK(feed(b, 20, 100, true, true) == 0);
+  CHECK(feed(b, 500, 100, true, true) == 1 && b.full());   // the gauge, while it still trickles
+  CHECK(feed(b, 500, 100, false, true) == 0);              // not again when the charger stops
+  CHECK(feed(b, 500, 97, true, true) == 0 && b.full());    // nor for topping up
+  CHECK(feed(b, 1, 97, false, false) == 0 && !b.full());
+  CHECK(feed(b, 500, 100, false, true) == 0 && b.full());  // plugged in while full
+  b = BatteryFull();
+  feed(b, 50, 96, true, true);
+  CHECK(feed(b, 3, 97, false, true) == 0);                 // a short dip is not the end
+  CHECK(feed(b, 3, 97, true, true) == 0);
+  CHECK(feed(b, 50, 97, false, true) == 1);                // the charger stopped
+  b = BatteryFull();
+  feed(b, 50, 97, true, true);
+  CHECK(feed(b, 50, 97, false, false) == 0);               // unplugged just before
+  b = BatteryFull();
+  feed(b, 50, 60, true, true);
+  CHECK(feed(b, 500, 60, false, true) == 0);               // stopped, but not full (too hot)
+  std::vector<int16_t> tune(FULL_TUNE_SAMPLES);
+  fullTuneFill(tune.data());
+  int loudest = 0;
+  for (int16_t one : tune) loudest = std::max(loudest, abs(one));
+  CHECK(loudest > 12000 && loudest < 32000 && abs(tune.back()) < 50);
+}
+
+static void testPowerHold() {
+  // Held from 1000 on: every 20 ms, as in loop()
+  auto hold = [](PowerHold &p, uint32_t from, uint32_t to) {
+    uint32_t offAt = 0;
+    for (uint32_t t = from; t <= to; t += 20) if (p.update(false, false, t)) offAt = t;
+    return offAt;
+  };
+  PowerHold p;
+  CHECK(hold(p, 0, 20000) == 0 && !p.shown(20000));  // never pressed
+  p = PowerHold();
+  CHECK(!p.update(true, false, 1000) && !p.shown(1240) && p.shown(1250) && p.left(1000) == 6000 && p.left(4000) == 3000);
+  CHECK(hold(p, 1020, 20000) == 7000);               // once, at 6 seconds
+  CHECK(!p.shown(7000) && p.left(7000) == 0);
+  p = PowerHold();
+  p.update(true, false, 1000);
+  CHECK(hold(p, 1020, 6980) == 0 && !p.update(false, true, 6990) && !p.shown(6990));
+  CHECK(hold(p, 7000, 30000) == 0);                  // let go just in time
+  p.update(true, false, 30000);
+  CHECK(hold(p, 30020, 40000) == 36000);             // and all over again
+  p = PowerHold();
+  CHECK(!p.update(true, true, 1000) && hold(p, 1020, 20000) == 0);  // pressed and let go in between
+  p.update(true, false, 20000);
+  CHECK(!p.update(true, true, 24000) && hold(p, 24020, 40000) == 30000);  // let go and pressed again
+  p = PowerHold();
+  p.update(true, false, 1000);
+  CHECK(!p.update(false, true, 9000));               // loop() was late: it was let go
+  p = PowerHold();
+  p.update(true, false, 0xFFFFF000u);                // the clock starts again
+  CHECK(!p.update(false, false, 0xFFFFF000u + 5999) && p.update(false, false, 0xFFFFF000u + 6000));
+}
+
+static void testResistance() {
+  ResistanceMeter m;
+  // Free at 400 mm/s: 4 mm per message, the drive 30 ms behind
+  for (int i = 0; i < 100; i++) CHECK(m.add(4 * i, 4 * (i > 3 ? i - 3 : 0), 6) == 0);
+  // Blocked: the rod stays, the command goes on
+  m.reset();
+  int seen = 0;
+  for (int i = 0; i < 20; i++) seen = m.add(100 + i, 100, 6);
+  CHECK(seen == 100);
+  // Pushed 3 mm away while still: half
+  m.reset();
+  for (int i = 0; i < 10; i++) seen = m.add(50, 47, 6);
+  CHECK(seen == 50);
+  // Let go: back to nothing within a second
+  for (int i = 0; i < 100; i++) seen = m.add(50, 50, 6);
+  CHECK(seen == 0);
+  CHECK(m.add(NAN, 50, 6) == 0 && m.add(50, 40, 0) == 0);
+  // The OSSM's own value, from 2.5: the highest of the last half second
+  m.reset();
+  CHECK(m.given(20, 1000) == 20 && m.given(64, 1010) == 64 && m.given(5, 1500) == 64 && m.given(5, 1520) == 5);
+  CHECK(m.given(130, 1600) == 100 && m.given(NAN, 9000) == 100 && m.given(0, 9001) == 0);
+}
+
+static void testSelfStop() {
+  SelfStop s;
+  uint32_t t = 5000;
+  auto run = [&](int ms, bool on, bool known, bool playing, bool off, bool fault = false) {
+    int seen = 0;
+    for (int i = 0; i < ms; i += 20) seen += s.add(on, known, playing, off, fault, t += 20);
+    return seen;
+  };
+  // Plays, and a START that is answered before the OSSM tells it plays
+  CHECK(run(5000, true, true, true, false) == 0);
+  CHECK(run(800, true, true, false, false) == 0 && run(500, true, true, true, false) == 0);
+  // Unknown is not stopped: STOP stays
+  CHECK(run(9000, true, false, false, false) == 0 && !s.guards(t));
+  // Paused itself, once; the caller then no longer thinks it runs
+  CHECK(run(1000, true, true, false, false) == 1 && s.guards(t));
+  CHECK(run(500, false, true, false, false) == 0 && s.guards(t));
+  CHECK(run(600, false, true, false, false) == 0 && !s.guards(t));
+  // The motor is off while the pattern plays: START may still be switching it on
+  run(100, true, true, true, false);
+  CHECK(run(2900, true, true, true, true) == 0 && run(200, true, true, true, true) == 1);
+  // Not with an error
+  run(100, true, true, true, false);
+  CHECK(run(900, true, true, true, true, true) == 0 && run(200, true, true, true, true, true) == 1);
+}
+
+static void testImprov() {
+  ImprovPacket packet;
+  ImprovCredentials credentials{};
+  auto rpc = [](const std::string &name, const std::string &password) {
+    std::vector<uint8_t> bytes = {1, (uint8_t)(2 + name.size() + password.size()), (uint8_t)name.size()};
+    bytes.insert(bytes.end(), name.begin(), name.end());
+    bytes.push_back((uint8_t)password.size());
+    bytes.insert(bytes.end(), password.begin(), password.end());
+    uint8_t sum = 0;
+    for (auto b : bytes) sum += b;
+    bytes.push_back(sum);
+    return bytes;
+  };
+  std::string name(32, 's'), pass(64, 'p');
+  auto frame = rpc(name, pass);
+  for (size_t split = 1; split < frame.size(); ++split) {
+    CHECK(packet.feed(frame.data(), split, credentials) == ImprovPacket::More);
+    CHECK(packet.feed(frame.data() + split, frame.size() - split, credentials) == ImprovPacket::Complete);
+    CHECK(name == credentials.ssid && pass == credentials.password);
+  }
+  for (size_t i = 0; i < frame.size(); i += 20) {
+    CHECK(packet.feed(frame.data() + i, std::min<size_t>(20, frame.size() - i), credentials) ==
+          (i + 20 < frame.size() ? ImprovPacket::More : ImprovPacket::Complete));
+  }
+  uint8_t payload[OSSM_WIFI_PAYLOAD_MAX];
+  CHECK(ossmWifiPayload(true, credentials.ssid, credentials.password, payload, sizeof(payload)) == sizeof(payload));
+  CHECK(!memcmp(payload + 2, frame.data() + 2, sizeof(payload) - 2));
+  frame.back() ^= 1;
+  CHECK(packet.feed(frame.data(), frame.size(), credentials) == ImprovPacket::Invalid);
+  for (auto bad : {rpc("", ""), rpc("bad", "short"), rpc(std::string("x\0y", 3), ""), rpc(name + "s", ""), rpc("x", pass + "p")})
+    CHECK(packet.feed(bad.data(), bad.size(), credentials) == ImprovPacket::Invalid);
+  uint8_t other[] = {2, 0, 2};
+  CHECK(packet.feed(other, sizeof(other), credentials) == ImprovPacket::Unsupported);
+  auto open = rpc("Open WiFi", "");
+  CHECK(packet.feed(open.data(), open.size(), credentials) == ImprovPacket::Complete);
+  CHECK(!strcmp(credentials.ssid, "Open WiFi") && !credentials.password[0]);
+  CHECK(ossmNeedsWifiWrite("home:10.0.1.4", true, true));
+  CHECK(!ossmNeedsWifiWrite("home:192.168.0.4", true, false));
+  CHECK(ossmNeedsWifiWrite("home:unavailable", true, false));
+  CHECK(ossmNeedsWifiWrite("direct", true, false));
+  CHECK(ossmNeedsWifiWrite("home:connecting", false, false));
+  CHECK(!ossmNeedsWifiWrite("direct", false, true));
+}
+
 int main(int argc, char **argv) {
   if (argc < 3) {
     fprintf(stderr, "usage: %s <out dir> <what the OSSM sends> [OSSM pattern names] [viewer expectations]\n", argv[0]);
@@ -515,6 +900,7 @@ int main(int argc, char **argv) {
   }
   writeRemoteVectors(argv[1]);
   writePayloads(argv[1]);
+  testImprov();
   testPacketLayout();
 
   // What the OSSM sends: its own test's output, or the copy in test/vectors
@@ -523,10 +909,24 @@ int main(int argc, char **argv) {
   if (ossm.count("heartbeat") && ossm.count("ack_on") && ossm.count("ack_off")) {
     testLink(ossm);
     testFirmware(ossm);
+    testDeviceLink(readFile("test/vectors/device_link_frames.txt"), ossm);
   }
+
+  testWifi();
+  testApps();
+  testStart();
 
   testBluetooth();
   std::string ossmPatterns = argc > 3 && argv[3][0] ? readFile(argv[3]) : "";
+  testUpdate();
+  testOssmUpdate();
+  testStreaming();
+  testTorque(argc > 6 ? readFile(argv[6]) : "");
+  testResistance();
+  testBatteryFull();
+  testPowerHold();
+  testSelfStop();
+  testBootTune(argv[1]);
   testPatterns(ossmPatterns, argc > 5 && argv[5][0] ? readFile(argv[5]) : "");
   testSensation(argc > 4 && argv[4][0] ? argv[4] : nullptr);
 

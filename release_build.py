@@ -1,4 +1,5 @@
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -255,6 +256,13 @@ def copy_release_files(env_name, charge_current):
     print("Copying " + str(source_bin) + " -> " + str(target_bin))
     shutil.copy(source_bin, target_bin)
 
+    # Only the app, for updates over WiFi. The remote looks for this name:
+    # updateAssetUrl() in src/update_image.cpp
+    app_bin = Path(".pio") / "build" / env_name / "firmware.bin"
+    ota_bin = target_bin.with_name(target_bin.stem + "-ota.bin")
+    print("Copying " + str(app_bin) + " -> " + str(ota_bin))
+    shutil.copy(app_bin, ota_bin)
+
     source_md5 = find_md5_for_source(source_bin)
 
     if source_md5:
@@ -283,6 +291,12 @@ def main():
 
     if not CONFIG_FILE.exists():
         raise RuntimeError("Missing config file: " + str(CONFIG_FILE))
+
+    if Path("src/wifi_secrets.h").exists():
+        raise RuntimeError("Move src/wifi_secrets.h away first: a release must not contain it")
+
+    # No local folders (user name) in the images
+    os.environ["PLATFORMIO_BUILD_FLAGS"] = f"-ffile-prefix-map={Path.home()}=~"
 
     original_config = CONFIG_FILE.read_text(encoding="utf-8")
 

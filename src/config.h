@@ -23,7 +23,7 @@ uint8_t CUM_Address[] = {0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
 #define ENC_4_DT 6
 OneButton Button1(10, false); // MX Button
 OneButton Button2(8, false); // Encoder Left
-OneButton Button3(14, false, true); // Encoder Right
+OneButton Button3(14, false); // Encoder Right
 #else
 
 #define ENC_1_CLK 25
@@ -39,7 +39,7 @@ OneButton Button3(14, false, true); // Encoder Right
 #define ENC_4_DT 27
 OneButton Button1(35, false); //MX Button
 OneButton Button2(36, false); //Encoder Left
-OneButton Button3(34, false, true); //Encoder Right
+OneButton Button3(34, false); //Encoder Right
 #endif
 
 #define Encoder_MAP 300
