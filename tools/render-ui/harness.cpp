@@ -308,7 +308,13 @@ static void resistance() {
   state.torque.shorter = true;
   pagesOpen(Page::Torque);
   page("46-torque-resistance");
+  // Switched off here: the pattern's name takes its place back on Control
+  expect(lv_obj_get_style_width(ui_HomePatternLabel, LV_PART_MAIN) == 148, "pattern name beside the resistance");
+  state.torque.on = false;
+  pagesUpdate(state);
   pagesOpen(Page::Control);
+  pagesUpdate(state);
+  expect(lv_obj_get_style_width(ui_HomePatternLabel, LV_PART_MAIN) == 300, "pattern name centred after Torque off");
   state.torque = before;
   state.running = false;
   state.torque.on = false;
@@ -984,7 +990,7 @@ static void connections() {
   state.wifiFailed = false;
   state.wifiStatus = "OSSM 42AB: direct, WiFi too weak here.";
   page("05-no-access-point");
-  state.wifiConfigured = state.wifiAvailable = state.homeWifi = false;
+  state.wifiConfigured = state.homeWifi = false;
   state.wifiName = "";
   state.wifiStatus = "OSSM 42AB: connected directly.";
   page("02-not-configured");
@@ -1004,7 +1010,7 @@ static void connections() {
   pagesLeft();
   expect(pagesCurrent() == Page::Settings && !strcmp(pagesFocusedLabel(), "Connections"), "from Settings, and back there");
   pagesLeft();
-  state.wifiConfigured = state.wifiAvailable = state.homeWifi = state.viewer = state.wifiInUse = true;
+  state.wifiConfigured = state.homeWifi = state.viewer = state.wifiInUse = true;
   state.wifiBars = 4;
   state.wifiName = "MyNetwork";
   state.ostPhase = ost;
@@ -1019,11 +1025,11 @@ static void ossmRs() {
   state.battery = 73;
   state.patterns = T_PATTERN_OPTIONS;
   state.pattern = 7;
-  state.version = "2.7.7";
+  state.version = "2.7.9";
   state.canSound = true;  // CoreS3
   state.sound = 2;
   state.chargeMa = 500;
-  state.wifiConfigured = state.wifiAvailable = state.homeWifi = state.viewer = true;
+  state.wifiConfigured = state.homeWifi = state.viewer = true;
   state.wifiName = "MyNetwork";
   state.wifiStatus = "OSSM:\n192.168.1.42";
   lv_slider_set_range(ui_homespeedslider, 0, 600);
@@ -1136,7 +1142,7 @@ static void ossmRs() {
   pagesTurn(-3);
   checkPreview("Simple Stroke");
   pagesTurn(-1);
-  checkPreview("Teasing Pounding");
+  checkPreview("Heartbeat");
   page("01k-preview-last");
   pagesTurn(1);
   checkPreview("Simple Stroke");
@@ -1162,6 +1168,28 @@ static void ossmRs() {
   pagesTurn(1);
   pagesRight();
   expect(did("pattern 1") && pagesCurrent() == Page::Control, "choose browsed pattern");
+
+  // Experimental ones say so; the name and index stay the OSSM's
+  pagesOpen(Page::Patterns);
+  pagesTurn(10);
+  expect(!strcmp(pagesFocusedLabel(), "Black Hole"), "experimental: plain name");
+  page("01l-patterns-experimental");
+  pagesRight();
+  expect(did("pattern 17") && pagesCurrent() == Page::Control, "choose an experimental pattern");
+  state.pattern = 17;
+  pagesUpdate(state);
+  for (const char *name : {"Random", "Black Hole", "Pinball"}) {
+    char file[32];
+    snprintf(file, sizeof(file), "01m-home-%c", name[0] | 32);
+    home(240, 150, 90, 0, name, file);
+  }
+  pagesOpen(Page::Patterns);
+  page("01n-experimental-chosen");
+  pagesRightHold();
+  page("01o-experimental-preview");
+  pagesLeft();
+  pagesLeft();
+  home(240, 150, 90, 0, "Knot", "01p-home-known-again");
 
   // The machine may reorder patterns and include ones without a recording.
   state.patterns = "Push\nCustom\nKnot";
@@ -2031,7 +2059,7 @@ static void firstStart() {
   state.naming = NameStep::Idle;
   state.ownName = "";
   state.ossmName = state.ossmFull = state.usualName = "OSSM 3BD0";
-  state.wifiConfigured = state.wifiAvailable = state.homeWifi = state.viewer = state.wifiInUse = false;
+  state.wifiConfigured = state.homeWifi = state.viewer = state.wifiInUse = false;
   state.streaming = state.running = state.stops = false;
   state.progress = ProgressView();
   state.apps = AppsView();
@@ -2284,7 +2312,12 @@ int main(int argc, char **argv) {
   lv_slider_set_value(ui_homesensationslider, 20, LV_ANIM_OFF);
   shot(d, ui_Home, "s01-stroke-home");
   shot(d, ui_Pattern, "s01c-stroke-patterns");
+  expect(!ui_Torqe && !ui_EJECTSettings, "unused legacy screens are deferred");
+  lv_obj_send_event(ui_STorqe, LV_EVENT_CLICKED, nullptr);
+  expect(ui_Torqe && !ui_EJECTSettings, "first visit builds Torque only");
   shot(d, ui_Torqe, "00c-torque");
+  lv_obj_send_event(ui_EJECTSettingButton, LV_EVENT_CLICKED, nullptr);
+  expect(ui_EJECTSettings, "first visit builds eject");
   shot(d, ui_EJECTSettings, "00d-eject");
   lv_obj_add_state(ui_darkmode, LV_STATE_CHECKED);
   lv_obj_add_state(ui_vibrate, LV_STATE_CHECKED);
@@ -2354,7 +2387,7 @@ int main(int argc, char **argv) {
   overlayShowWeb("192.168.1.43", "048213", "http://192.168.1.43/#code=048213");
   shot(d, ui_Home, "49-web");
   // as startUpdate() and showUpdateProgress() in main.cpp
-  overlayShowUpdate("2.7.7", "http://192.168.1.43", "048213", nullptr);
+  overlayShowUpdate("2.7.9", "http://192.168.1.43", "048213", nullptr);
   overlaySetUpdate("", T_UPDATE_CHECK, -1, false);
   shot(d, ui_Home, "15-update");
   overlaySetUpdate("New version: V2.5.2", T_UPDATE_INSTALL, -1, false);

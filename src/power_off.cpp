@@ -3,6 +3,10 @@
 #include <initializer_list>
 
 #include "lvgl.h"
+#include <stdio.h>
+#include <string.h>
+
+LV_FONT_DECLARE(countdown_digits);
 
 static uint32_t BACK = 0x121016, TEXT = 0xF4F0F7, MUTED = 0xA99FB6, ACCENT = 0xD591D5, TRACK = 0x2F2938;
 static const int32_t SIZE = 132, PEN = 10, RING_Y = 47, OFFSET = 73;
@@ -160,7 +164,7 @@ static void build() {
     lv_obj_set_style_arc_rounded(ring, true, part);
     lv_obj_set_style_arc_color(ring, lv_color_hex(part == LV_PART_MAIN ? TRACK : ACCENT), part);
   }
-  number = words(&lv_font_montserrat_48, TEXT, "", 0);
+  number = words(&countdown_digits, TEXT, "", 0);
   words(&lv_font_montserrat_18, TEXT, "Let go to stay on", 187);
   noteLabel = words(&lv_font_montserrat_14, MUTED, "", 213);
 }
@@ -183,13 +187,18 @@ void powerOffShow(uint32_t left, uint32_t total, const char *note) {
     dip = nextDip;
     lv_obj_invalidate(scene);
   }
-  lv_label_set_text_fmt(number, "%u", (unsigned)seconds);
-  lv_obj_align_to(number, ring, LV_ALIGN_CENTER, 0, 0);
+  char digits[12];
+  snprintf(digits, sizeof(digits), "%u", (unsigned)seconds);
+  if (strcmp(lv_label_get_text(number), digits)) {
+    lv_label_set_text(number, digits);
+    lv_obj_align_to(number, ring, LV_ALIGN_CENTER, 0, 0);
+  }
   lv_obj_set_style_text_opa(number, since >= FADE_MS ? 255 : 90 + 165 * since / FADE_MS, 0);
   const int32_t angle = left * 360 / total;
   lv_arc_set_angles(ring, 0, angle);
   lv_obj_set_style_arc_opa(ring, angle > 0 ? LV_OPA_COVER : LV_OPA_TRANSP, LV_PART_INDICATOR);
-  lv_label_set_text(noteLabel, note ? note : "");
+  if (!note) note = "";
+  if (strcmp(lv_label_get_text(noteLabel), note)) lv_label_set_text(noteLabel, note);
 }
 
 void powerOffHide() {

@@ -333,6 +333,7 @@ static void syncOnce(OssmLinkMode mode) {
   NimBLERemoteCharacteristic *statusChar = service ? service->getCharacteristic(WIFI_STATUS_UUID) : nullptr;
   NimBLERemoteCharacteristic *codeChar = service ? service->getCharacteristic(CONTROL_CODE_UUID) : nullptr;
   NimBLERemoteCharacteristic *keyChar = service ? service->getCharacteristic(ACCESS_KEY_UUID) : nullptr;
+  NimBLERemoteCharacteristic *namesChar = service ? service->getCharacteristic(OSSM_PATTERN_NAMES_UUID) : nullptr;
   NimBLERemoteCharacteristic *listChar = service ? service->getCharacteristic(PATTERN_LIST_UUID) : nullptr;
 
   if (!config || !statusChar) {
@@ -367,9 +368,11 @@ static void syncOnce(OssmLinkMode mode) {
   updateAccess();
 
   // Every pattern of this firmware, selected by its index
-  if (listChar) {
-    char names[MAX_PATTERNS_TEXT];
-    ossmParsePatterns(listChar->readValue(), names, sizeof(names));
+  if (namesChar || listChar) {
+    char names[MAX_PATTERNS_TEXT] = "";
+    if (!(namesChar && ossmParsePatternNames(namesChar->readValue(), names, sizeof(names))) && listChar) {
+      ossmParsePatterns(listChar->readValue(), names, sizeof(names));
+    }
     if (names[0] != '\0') storePatterns(names);
   }
 

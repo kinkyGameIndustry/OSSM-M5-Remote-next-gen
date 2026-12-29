@@ -180,7 +180,7 @@ struct PagesState {
   bool streaming = true;   // the Streaming screen, and connecting to OST
   int chargeMa = 0;
   const char *version = "";
-  bool wifiConfigured = false, wifiAvailable = false, homeWifi = false, viewer = false;
+  bool wifiConfigured = false, homeWifi = false, viewer = false;
   bool wifiFailed = false;  // the OSSM did not take the last choice
   const char *wifiName = "", *wifiStatus = "";
   // Connections

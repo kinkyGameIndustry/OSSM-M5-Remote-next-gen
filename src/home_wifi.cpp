@@ -182,7 +182,6 @@ class Radio : public FollowRadio {
 static Radio radio;
 static ChannelFollow follow(radio);
 
-Follow homeWifiFollow() { return follow.state(); }
 int homeWifiChannel() { return WiFi.status() == WL_CONNECTED ? WiFi.channel() : follow.channel(); }
 bool homeWifiNoAccessPoint() { return follow.noAccessPoint(); }
 void homeWifiSearch() { follow.search(millis()); }
@@ -304,7 +303,6 @@ void homeWifiSaveNext(const char *ssid, const char *password, const uint8_t mac[
 }
 
 bool homeWifiHasNext() { return next_.ssid[0] != '\0'; }
-const char *homeWifiNextSsid() { return next_.ssid; }
 
 void homeWifiUseNext() {
   if (!homeWifiHasNext()) return;

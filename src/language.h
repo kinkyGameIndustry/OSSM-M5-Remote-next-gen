@@ -44,7 +44,8 @@
 // ossm-rs's patterns in its order (pattern-engine AnyPattern::all_builtin),
 // selected by index. Used until the OSSM sent its own list (see ossm_link.h).
 #define T_PATTERN_OPTIONS   "Simple Stroke\nDeeper\nHalf'n'Half\nHammerjack\nHumanize\nInsist\nJackhammer\nKnot\n" \
-                            "Pull\nPush\nRobo Stroke\nStop'n'Go\nStutter\nTeasing Pounding\nNone"
+                            "Pull\nPush\nRobo Stroke\nStop'n'Go\nStutter\nTeasing Pounding\nNone\nRandom\nEcho\n" \
+                            "Black Hole\nTeleport\nPinball\nHeartbeat"
 
 // OSSM-Stroke's patterns, selected by index with CMD_PATTERN (as in 2.2.0)
 #define T_PATTERN_OPTIONS_STROKE "SimpleStroke\nTeasingPounding\nRoboStroke\nHalfnHalf\nDeeper\nStopNGo\nInsist\nKnot"

@@ -269,11 +269,21 @@ static void ui_event_SPattern(lv_event_t * e)
         _ui_screen_change(ui_Pattern, LV_SCR_LOAD_ANIM_FADE_ON, 90, 0);
     }
 }
+// Only OSSM-Stroke uses these two screens. Create each on first visit.
+static void ui_Torqe_screen_init(void);
+static void ui_EJECTSettings_screen_init(void);
+
 static void ui_event_STorqe(lv_event_t * e)
 {
     lv_event_code_t event = lv_event_get_code(e);
     lv_obj_t * ta = lv_event_get_target(e);
     if(event == LV_EVENT_CLICKED) {
+        if (!ui_Torqe) {
+            ui_Torqe_screen_init();
+            lv_label_set_text(ui_Batt4, lv_label_get_text(ui_Batt3));
+            lv_label_set_text(ui_BattValue4, lv_label_get_text(ui_BattValue3));
+            lv_bar_set_value(ui_Battery4, lv_bar_get_value(ui_Battery3), LV_ANIM_OFF);
+        }
         _ui_screen_change(ui_Torqe, LV_SCR_LOAD_ANIM_FADE_ON, 90, 0);
     }
 }
@@ -282,6 +292,7 @@ static void ui_event_EJECTSettingButton(lv_event_t * e)
     lv_event_code_t event = lv_event_get_code(e);
     lv_obj_t * ta = lv_event_get_target(e);
     if(event == LV_EVENT_CLICKED) {
+        if (!ui_EJECTSettings) ui_EJECTSettings_screen_init();
         _ui_screen_change(ui_EJECTSettings, LV_SCR_LOAD_ANIM_FADE_ON, 20, 0);
     }
 }
@@ -2588,8 +2599,6 @@ void ui_init(void)
     ui_Home_screen_init();
     ui_Menue_screen_init();
     ui_Pattern_screen_init();
-    ui_Torqe_screen_init();
-    ui_EJECTSettings_screen_init();
     ui_Settings_screen_init();
     lv_disp_load_scr(ui_Start);
 }

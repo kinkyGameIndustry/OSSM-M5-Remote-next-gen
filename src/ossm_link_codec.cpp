@@ -3,6 +3,19 @@
 #include <stdio.h>
 #include <string.h>
 
+bool ossmParsePatternNames(const std::string &text, char *out, size_t size) {
+  if (text.empty() || text.size() > size || text.back() != '\n' ||
+      text.find_first_of("\r\0", 0, 2) != std::string::npos) return false;
+  for (size_t start = 0; start < text.size();) {
+    size_t end = text.find('\n', start);
+    if (end == start || end - start >= 32) return false;
+    start = end + 1;
+  }
+  memcpy(out, text.data(), text.size() - 1);
+  out[text.size() - 1] = '\0';
+  return true;
+}
+
 void ossmParsePatterns(const std::string &json, char *out, size_t size) {
   if (size == 0) return;
   out[0] = '\0';

@@ -10,6 +10,8 @@
 #include "sensation.h"
 #include "ui/ui.h"
 
+LV_FONT_DECLARE(tile_icons);
+
 extern "C" {
 extern float speedlimit;
 extern float maxdepthinmm;
@@ -942,7 +944,14 @@ static void describe() {
       addChoices(SWIPE_NAMES, swipe());
       if (!state.streaming) rowCount--;  // the last one
       break;
-    case Page::Patterns: addChoices(state.patterns, state.pattern); break;
+    case Page::Patterns:
+      addChoices(state.patterns, state.pattern);
+      for (int i = 0; i < rowCount; i++) {
+        if (patternExperimental(rows[i].label)) {
+          strcpy(rows[i].value, i == state.pattern ? "Experimental  " LV_SYMBOL_OK : "Experimental");
+        }
+      }
+      break;
     case Page::Torque: {
       snprintf(noteText, sizeof(noteText), "%s", torqueNote());
       if (state.torque.phase == TorquePhase::NotPaired) {
@@ -1297,7 +1306,7 @@ static void buildRows() {
     lv_obj_t *b;
     if (tiles) {
       b = box(area, 6 + (i % 3) * 104, (i / 3) * 85, 100, 81, look.card, 12);
-      rowIcon[i] = text(b, &lv_font_montserrat_26, look.accent, rows[i].icon);
+      rowIcon[i] = text(b, &tile_icons, look.accent, rows[i].icon);
       lv_obj_align(rowIcon[i], LV_ALIGN_TOP_MID, 0, 7);
       rowLabel[i] = text(b, &lv_font_montserrat_16, look.text);
       lv_obj_align(rowLabel[i], LV_ALIGN_TOP_MID, 0, 38);
@@ -2286,9 +2295,10 @@ static void draw() {
     lv_bar_set_value(progressBar, state.ossmUpdate.progress, LV_ANIM_OFF);
   }
   bool meter = page == Page::Control && feels();
-  if (page == Page::Control && meter == lv_obj_has_flag(controlMeter.frame, LV_OBJ_FLAG_HIDDEN)) {
-    // The pattern's name makes room for it
-    lv_obj_set_width(patternLabel, meter ? 148 : 300);
+  const int32_t nameWidth = meter ? 148 : 300;
+  if (page == Page::Control && lv_obj_get_style_width(patternLabel, LV_PART_MAIN) != nameWidth) {
+    // The pattern's name makes room for it, also when Torque was switched on another page
+    lv_obj_set_width(patternLabel, nameWidth);
     lv_obj_set_height(patternLabel, 24);
     lv_obj_set_style_text_font(patternLabel, meter ? &lv_font_montserrat_16 : &lv_font_montserrat_20, 0);
     lv_obj_align(patternLabel, LV_ALIGN_TOP_MID, meter ? -78 : 0, BAR + (meter ? 5 : 2));

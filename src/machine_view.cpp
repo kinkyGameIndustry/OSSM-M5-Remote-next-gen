@@ -6,15 +6,6 @@ Connection machineConnection(const EspNowDevice &device, bool heard, bool homeWi
   return homeWifi ? Connection::HomeWifi : Connection::Direct;
 }
 
-const char *connectionText(Connection connection) {
-  switch (connection) {
-    case Connection::Direct: return "Direct";
-    case Connection::HomeWifi: return "Home WiFi";
-    case Connection::Reconnecting: return "Reconnecting";
-    default: return "Offline";
-  }
-}
-
 MachineState machineState(const EspNowDevice &device) {
   return device.link && device.known ? device.status.state : MachineState::Unknown;
 }
@@ -27,17 +18,6 @@ const char *machineStateText(MachineState state) {
     case MachineState::Paused: return "Paused";
     case MachineState::Fault: return "Fault";
     default: return "Unknown";
-  }
-}
-
-uint32_t machineStateColor(MachineState state) {
-  switch (state) {
-    case MachineState::Ready: return 0x1f7a45;
-    case MachineState::Homing: return 0x2563a8;
-    case MachineState::Active: return 0xb34700;
-    case MachineState::Paused: return 0x7a6200;
-    case MachineState::Fault: return 0xc62828;
-    default: return 0x5a5a5a;
   }
 }
 

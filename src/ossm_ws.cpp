@@ -149,6 +149,7 @@ class Session {
   float speed = 0, maxVelocity = 600, minPosition = 0, position = 1e9;
   bool watchPosition = false;
   ResistanceMeter meter;
+  JsonDocument filter;
   float errorMm = 6;
   // The answer that change() waits for
   char replyType[12] = "";
@@ -344,9 +345,12 @@ class Session {
 
   void handle(const char *text) {
     static const char *const TYPES[] = {"hello", "state", "status", "auth", "torque", "tracking", "control", "update", "limits", "error"};
-    JsonDocument filter;
-    for (const char *name : {"type", "ok", "reason", "state", "control", "tracking", "engine", "speed", "motor", "fault", "firmware",
+    // Reuse the field mask for all non-motion frames in this session.
+    if (!filter.size()) {
+      for (const char *name : {"type", "ok", "reason", "state", "control", "tracking", "engine", "speed", "motor", "fault", "firmware",
                              "maxVelocity", "minPosition", "token", "depth", "stroke"}) filter[name] = true;
+      if (filter.overflowed()) { filter.clear(); return; }
+    }
     JsonDocument doc;
     if (deserializeJson(doc, text, DeserializationOption::Filter(filter)) != DeserializationError::Ok) return;
     const char *type = doc["type"] | "";

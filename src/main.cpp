@@ -100,35 +100,16 @@ int charge_ma = BATTERY_CHARGE_CURRENT;
 
 // Commands: see m5_protocol.h
 
-int displaywidth;
-int displayheight;
-int progheight = 30;
-int distheight = 10;
-int S1Pos;
-int S2Pos;
-int S3Pos;
-int S4Pos;
-bool rstate = false;
 int pattern = 0;
 char patternstr[32];
-bool onoff = false;
 
 
-long speedenc = 0;
-long depthenc = 0;
-long strokeenc = 0;
-long sensationenc = 0;
 long torqe_f_enc = 0;
 long torqe_r_enc = 0;
-long cum_t_enc = 0;
-long cum_si_enc =0;
-long cum_s_enc = 0;
-long cum_a_enc = 0;
 long encoder4_enc = 0;
 
 extern float maxdepthinmm = 400.0;
 extern float speedlimit = 300;
-int speedscale = -5;
 
 float speed = 0.0;
 float depth = 0.0;
@@ -136,10 +117,6 @@ float stroke = 0.0;
 float sensation = 0.0;
 float torqe_f = 100.0;
 float torqe_r = -180.0;
-float cum_time = 0.0;
-float cum_speed = 0.0;
-float cum_size = 0.0;
-float cum_accel = 0.0;
 
 unsigned long nowMs;
 int  rampMs;
@@ -183,8 +160,6 @@ static bool deviceLink() { return ossmRs() && device.link; }
 TaskHandle_t eRemote_t  = nullptr;  // Esp Now Remote Task
 
 void espNowRemoteTask(void *pvParameters); // Handels the EspNow Remote
-bool connectbtn(); //Handels Connectbtn
-int64_t touchmenue();
 
 static bool streaming_on = false; // Settings, Add-ons, OSSM Streaming Tools
 static int shortcut = 0;          // Settings, Right knob opens
@@ -241,8 +216,6 @@ bool click3_double_waspressed = false;
 lv_display_t *display;
 lv_indev_t *indev;
 
-static lv_draw_buf_t *draw_buf1;
-static lv_draw_buf_t *draw_buf2;
 
 // Display flushing
 void my_display_flush(lv_display_t *disp, const lv_area_t *area, uint8_t *px_map) {
@@ -252,6 +225,12 @@ void my_display_flush(lv_display_t *disp, const lv_area_t *area, uint8_t *px_map
   lv_draw_sw_rgb565_swap(px_map, w*h);
   M5.Display.pushImageDMA<uint16_t>(area->x1, area->y1, w, h, (uint16_t *)px_map);
   lv_disp_flush_ready(disp);
+}
+
+// Only when it changed: setting a label's text lays it out and redraws it, and
+// loop() does this all the time
+static void setText(lv_obj_t *label, const char *text) {
+  if (strcmp(lv_label_get_text(label), text) != 0) lv_label_set_text(label, text);
 }
 
 uint32_t my_tick_function() {
@@ -276,29 +255,6 @@ void my_touchpad_read(lv_indev_t * drv, lv_indev_data_t * data) {
 }
 }
 
-static void event_cb(lv_event_t *e)
-{
-  lv_event_code_t code = lv_event_get_code(e);
-  lv_obj_t *label = reinterpret_cast<lv_obj_t *>(lv_event_get_user_data(e));
-
-  switch (code)
-  {
-  case LV_EVENT_PRESSED:
-    lv_label_set_text(label, "The last button event:\nLV_EVENT_PRESSED");
-    break;
-  case LV_EVENT_CLICKED:
-    lv_label_set_text(label, "The last button event:\nLV_EVENT_CLICKED");
-    break;
-  case LV_EVENT_LONG_PRESSED:
-    lv_label_set_text(label, "The last button event:\nLV_EVENT_LONG_PRESSED");
-    break;
-  case LV_EVENT_LONG_PRESSED_REPEAT:
-    lv_label_set_text(label, "The last button event:\nLV_EVENT_LONG_PRESSED_REPEAT");
-    break;
-  default:
-    break;
-  }
-}
 
 
 
@@ -549,7 +505,6 @@ void screenmachine(lv_event_t * e)
     if (pagesUsed()) for (ESP32Encoder *encoder : {&encoder1, &encoder2, &encoder3, &encoder4}) encoder->setCount(0);
     // With the device link the slider may be older than the OSSM's speed
     if (!deviceLink()) speed = lv_slider_get_value(ui_homespeedslider);
-    LogDebug(speedenc);
     LogDebug(speed);
 
     lv_slider_set_range(ui_homedepthslider, 0, maxdepthinmm);
@@ -2135,7 +2090,7 @@ static int knobSteps(ESP32Encoder &encoder, int id) {
 static void showValue(lv_obj_t *label, float value) {
   char text[8] = "--";
   if (settings.known()) snprintf(text, sizeof(text), "%d", (int)value);
-  if (strcmp(lv_label_get_text(label), text) != 0) lv_label_set_text(label, text);
+  setText(label, text);
 }
 
 // A slider ends at the limit: letting go there after it was there already, or
@@ -2437,7 +2392,6 @@ static void updatePages() {
   s.chargeMa = charge_ma;
   s.version = APP_VERSION;
   s.wifiConfigured = homeWifiAvailability() != HomeWifiAvailability::NotConfigured;
-  s.wifiAvailable = homeWifiAvailability() == HomeWifiAvailability::Available;
   s.homeWifi = home_wifi;
   s.wifiName = homeWifiSsid();
   // Only what is confirmed: an answer of the OSSM
@@ -2523,9 +2477,10 @@ static void updateBattery() {
   lv_obj_t *const bars[] = {ui_Battery, ui_Battery1, ui_Battery2, ui_Battery3, ui_Battery4, ui_Battery5};
   lv_obj_t *const values[] = {ui_BattValue, ui_BattValue1, ui_BattValue2, ui_BattValue3, ui_BattValue4, ui_BattValue5};
   for (int i = 0; i < 6; i++) {
-    lv_label_set_text(titles[i], batteryCharging ? LV_SYMBOL_CHARGE " " T_BATT : T_BATT);
+    if (!titles[i]) continue;  // Legacy Torque opens on demand.
+    setText(titles[i], batteryCharging ? LV_SYMBOL_CHARGE " " T_BATT : T_BATT);
     lv_bar_set_value(bars[i], batteryLevel, LV_ANIM_OFF);
-    lv_label_set_text(values[i], text);
+    setText(values[i], text);
   }
 }
 
@@ -2750,12 +2705,12 @@ void loop()
      handleKey();
 
      static uint32_t linkGeneration = 0;
-     if (ossmLinkGeneration() != linkGeneration) {
-       linkGeneration = ossmLinkGeneration();
-       applyFirmware(false);
+     const uint32_t generation = ossmLinkGeneration();
+     applyFirmware(false);
+     if (generation != linkGeneration) {
+       linkGeneration = generation;
        applyPatterns();
      }
-     applyFirmware(false);
      // The OSSM was found, or came back
      if (espNowLinkTakeConnected(millis())) {
        applyLimits();
@@ -2935,7 +2890,7 @@ void loop()
         const int valueWidth = pagesUsed() ? 1 : 6;
         char speed_v[7];
         dtostrf(speed, valueWidth, 0, speed_v);
-        lv_label_set_text(ui_homespeedvalue, speed_v);
+        setText(ui_homespeedvalue, speed_v);
 
         //
         // Encoder 2 Depth 
@@ -2990,7 +2945,7 @@ void loop()
         }
         char depth_v[7];
         dtostrf(depth, valueWidth, 0, depth_v);
-        lv_label_set_text(ui_homedepthvalue, depth_v);
+        setText(ui_homedepthvalue, depth_v);
         
         //
         // Encoder 3 Stroke 
@@ -3042,7 +2997,7 @@ void loop()
 
         char stroke_v[7];
         dtostrf(stroke, valueWidth, 0, stroke_v);
-        lv_label_set_text(ui_homestrokevalue, stroke_v);  //was lv_label_set_text(ui_homestrokevalue, stroke_v);
+        setText(ui_homestrokevalue, stroke_v);
 
         //
         // Encoder4 Sensation
@@ -3218,7 +3173,7 @@ void loop()
         }
         char torqe_f_v[7];
         dtostrf((torqe_f*-1), 6, 0, torqe_f_v);
-        lv_label_set_text(ui_outtroqevalue, torqe_f_v);
+        setText(ui_outtroqevalue, torqe_f_v);
 
         // Encoder 4 Torqe IN
         if(lv_slider_is_dragged(ui_introqeslider) == false){
@@ -3241,7 +3196,7 @@ void loop()
         }
         char torqe_r_v[7];
         dtostrf(torqe_r, 6, 0, torqe_r_v);
-        lv_label_set_text(ui_introqevalue, torqe_r_v);
+        setText(ui_introqevalue, torqe_r_v);
 
          if(click2_short_waspressed == true){
          lv_obj_send_event(ui_TorqeButtonL, LV_EVENT_CLICKED, NULL);
@@ -3315,55 +3270,6 @@ void espNowRemoteTask(void *pvParameters)
   }
 }
 
-/*
-void cumscreentask(void *pvParameters)
-{
-  for(;;)
-  {
-    M5.Lcd.setTextColor(FrontColor);
-    if(encoder1.getCount() != cum_s_enc)
-    {
-    cum_s_enc = encoder1.getCount();
-    cum_speed = map(constrain(cum_s_enc,0,Encoder_MAP),0,Encoder_MAP,1000,30000);
-    M5.Lcd.fillRect(199,S1Pos,85,30,BgColor);
-    M5.Lcd.setCursor(200,S1Pos+progheight-5);
-    M5.Lcd.print(cum_speed);
-    SendCommand(CUMSPEED, cum_speed, CUM);
-    }
-
-  if(encoder2.getCount() != cum_t_enc)
-    {
-    cum_t_enc = encoder2.getCount();
-    cum_time = map(constrain(cum_t_enc,0,Encoder_MAP),0,Encoder_MAP,0,60);
-    M5.Lcd.fillRect(199,S2Pos,85,30,BgColor);
-    M5.Lcd.setCursor(200,S2Pos+progheight-5);
-    M5.Lcd.print(cum_time);
-    SendCommand(CUMTIME, cum_time, CUM);
-    }
-
-   if(encoder3.getCount() != cum_si_enc)
-    {
-    cum_si_enc = encoder3.getCount();
-    cum_size = map(constrain(cum_si_enc,0,Encoder_MAP),0,Encoder_MAP,0,40);
-    M5.Lcd.fillRect(199,S3Pos,85,30,BgColor);
-    M5.Lcd.setCursor(200,S3Pos+progheight-5);
-    M5.Lcd.print(cum_size);
-    SendCommand(CUMSIZE, cum_size, CUM);
-    }
-
-   if(encoder4.getCount() != cum_a_enc)
-    {
-    cum_a_enc = encoder4.getCount();
-    cum_accel = map(constrain(cum_a_enc,0,Encoder_MAP),0,Encoder_MAP,0,20);
-    M5.Lcd.fillRect(199,S4Pos,85,30,BgColor);
-    M5.Lcd.setCursor(200,S4Pos+progheight-5);
-    M5.Lcd.print(cum_accel);
-    SendCommand(CUMACCEL, cum_accel, CUM);
-    }
-  vTaskDelay(100);
-  }
-}
-*/
 
 
 // START/STOP is read by a task of its own, every 2 ms: between drawing the

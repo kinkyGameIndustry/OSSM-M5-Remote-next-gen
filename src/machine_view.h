@@ -13,12 +13,10 @@ enum class Connection : uint8_t { Direct, HomeWifi, Reconnecting, Offline };
 
 // `heard`: anything from the OSSM lately (espNowLinkConnected)
 Connection machineConnection(const EspNowDevice &device, bool heard, bool homeWifi);
-const char *connectionText(Connection connection);
 
 // Unknown without a recent status
 MachineState machineState(const EspNowDevice &device);
 const char *machineStateText(MachineState state);
-uint32_t machineStateColor(MachineState state);  // 0xRRGGBB, for white text on it
 // A few words; "" without a fault
 const char *machineFaultText(MachineFault fault);
 

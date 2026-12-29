@@ -77,7 +77,8 @@ cp test/pull_out.rs "$BUILD/ossm-copy/ossm/crates/ossm-m5-remote/tests/"
 
 echo "== OSSM firmware: ble-remote (Bluetooth) on the remote's UUIDs and WiFi settings"
 (cd "$OSSM" && M5_REMOTE_VECTOR_DIR="$BUILD_ABS" OSSM_PATTERN_JSON_OUT="$BUILD_ABS/ossm_patterns.json" \
-  cargo test -q -p ble-remote --features provisioning)
+  OSSM_PATTERN_NAMES_OUT="$BUILD_ABS/ossm_pattern_names.txt" cargo test -q -p ble-remote --features provisioning)
+cmp "$BUILD/ossm_patterns.txt" "$BUILD/ossm_pattern_names.txt"
 
 if ! cmp -s "$BUILD/ossm_to_remote.txt" test/vectors/ossm_to_remote.txt; then
   if $UPDATE; then cp "$BUILD/ossm_to_remote.txt" test/vectors/ossm_to_remote.txt; else
@@ -96,5 +97,5 @@ node -e '
 ' "$OSSM/ossm/crates/web-telemetry/assets/viewer.js" > "$BUILD/viewer_torque.txt"
 
 echo "== Remote: tests on what the OSSM firmware sends"
-"$BUILD/remote_tests" "$BUILD" "$BUILD/ossm_to_remote.txt" "$BUILD/ossm_patterns.txt" \
+"$BUILD/remote_tests" "$BUILD" "$BUILD/ossm_to_remote.txt" "$BUILD/ossm_pattern_names.txt" \
   "$BUILD/viewer_sensation.tsv" "$BUILD/ossm_patterns.json" "$BUILD/viewer_torque.txt"

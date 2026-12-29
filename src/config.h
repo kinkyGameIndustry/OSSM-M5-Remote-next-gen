@@ -1,9 +1,3 @@
-#define OSSM 1
-
-#define CUM 2
-uint8_t CUM_Address[] = {0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
-
-
 // OSSM_ID and M5_ID: see m5_protocol.h
 #define BATTERY_CHARGE_CURRENT 1000 // Charge current, must be one of AXP192::CHGCurrent
 
@@ -46,10 +40,4 @@ OneButton Button3(34, false); //Encoder Right
 
 #define LV_HOR_RES_MAX 320
 #define LV_VER_RES_MAX 240
-
-// Color 
-#define TextColor  TFT_PURPLE
-#define BgColor    TFT_WHITE
-#define FrontColor TFT_PURPLE
-#define HighlightColor TFT_BLACK
 

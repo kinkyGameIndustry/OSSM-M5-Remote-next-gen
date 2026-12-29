@@ -57,7 +57,6 @@ struct HomeWifiNeeds {
   bool stroke = false;  // an OSSM-Stroke: joins the WiFi whatever that does
   bool moving = false;  // the OSSM moves
 };
-Follow homeWifiFollow();
 // The radio channel now
 int homeWifiChannel();
 // In use would need an access point on the OSSM's channel, which is not in range
@@ -96,7 +95,6 @@ bool homeWifiHasNext();
 // While true somebody else decides about it. Else the OSSM's status does: after
 // a power cut halfway.
 void homeWifiFlowBusy(bool busy);
-const char *homeWifiNextSsid();
 
 // Erases the stored network
 void homeWifiForget();

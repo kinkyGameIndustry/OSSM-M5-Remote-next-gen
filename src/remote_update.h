@@ -41,6 +41,10 @@ const char *remoteUpdateFilePart(uint8_t *data, size_t len);
 const char *remoteUpdateFileEnd();
 void remoteUpdateFileFailed(const char *error);
 
+// The tag of the newest release at `releases` ("https://github.com/.../releases/").
+// Returns an error for the user, or null. Takes a while: not from loop().
+const char *updateFindLatest(const char *releases, char *tag, size_t size);
+
 // Looks for a newer release, or installs the one found
 void remoteUpdateCheck();
 void remoteUpdateInstall();

@@ -422,8 +422,8 @@ static void writePayloads(const char *dir) {
   path = std::string(dir) + "/remote_ble_uuids.txt";
   f = fopen(path.c_str(), "w");
   fprintf(f, "# The OSSM service as the M5 remote uses it (OSSM-M5-Remote src/ossm_link_codec.h)\n");
-  fprintf(f, "service %s\npattern_list %s\nwifi_config %s\nwifi_status %s\ncontrol_code %s\naccess_key %s\n",
-          OSSM_SERVICE_UUID, OSSM_PATTERN_LIST_UUID, OSSM_WIFI_CONFIG_UUID, OSSM_WIFI_STATUS_UUID,
+  fprintf(f, "service %s\npattern_list %s\npattern_names %s\nwifi_config %s\nwifi_status %s\ncontrol_code %s\naccess_key %s\n",
+          OSSM_SERVICE_UUID, OSSM_PATTERN_LIST_UUID, OSSM_PATTERN_NAMES_UUID, OSSM_WIFI_CONFIG_UUID, OSSM_WIFI_STATUS_UUID,
           OSSM_CONTROL_CODE_UUID, OSSM_ACCESS_KEY_UUID);
   fclose(f);
 }
@@ -467,7 +467,7 @@ static void testBluetooth() {
   CHECK(!ossmViewerUrl("10.0.0.2", key, "1", url, 40) && url[0] == '\0');
 }
 
-// get_all_patterns_json() of ble-remote, for the engine's list
+// get_legacy_patterns_json() of ble-remote
 static std::string patternJson(const std::vector<std::string> &names) {
   std::string json = "[";
   for (size_t i = 0; i < names.size(); i++) {
@@ -489,7 +489,8 @@ static std::vector<std::string> split(const std::string &text, char sep) {
 
 static void testPatterns(const std::string &ossmPatterns, const std::string &ossmJson) {
   std::vector<std::string> fallback = split(T_PATTERN_OPTIONS, '\n');
-  CHECK(fallback.size() == 15);
+  CHECK(fallback.size() == 21);
+  for (size_t i = 0; i < fallback.size(); i++) CHECK(patternExperimental(fallback[i].c_str()) == (i >= 15));
   if (!ossmPatterns.empty()) {
     // The remote's copy is the OSSM's list, in its order
     std::vector<std::string> engine = split(ossmPatterns, '\n');
@@ -497,9 +498,24 @@ static void testPatterns(const std::string &ossmPatterns, const std::string &oss
   }
 
   char names[512];
+  const std::string compact = ossmPatterns.empty() ? std::string(T_PATTERN_OPTIONS) + "\n" : ossmPatterns;
+  CHECK(ossmParsePatternNames(compact, names, sizeof(names)));
+  CHECK_EQ_STR(names, T_PATTERN_OPTIONS);
+  // Cut off, empty or too long: the JSON is used instead
+  strcpy(names, "kept");
+  CHECK(!ossmParsePatternNames("", names, sizeof(names)));
+  CHECK(!ossmParsePatternNames("A\nB", names, sizeof(names)));
+  CHECK(!ossmParsePatternNames("A\n\nB\n", names, sizeof(names)));
+  CHECK(!ossmParsePatternNames(std::string("A\0B\n", 4), names, sizeof(names)));
+  CHECK(!ossmParsePatternNames(std::string(32, 'x') + "\n", names, sizeof(names)));
+  CHECK(!ossmParsePatternNames(compact, names, compact.size() - 1));
+  CHECK_EQ_STR(names, "kept");
+
+  // The JSON carries the first 18, with the same indices
+  fallback.resize(18);
   std::string json = ossmJson.empty() ? patternJson(fallback) : ossmJson;
   ossmParsePatterns(json, names, sizeof(names));
-  CHECK_EQ_STR(names, T_PATTERN_OPTIONS);
+  CHECK(split(names, '\n') == fallback);
   // The roller keeps the OSSM's indices: a name that does not fit ends the list
   char small[20];
   ossmParsePatterns(json, small, sizeof(small));
@@ -575,6 +591,13 @@ static void testSensation(const char *expectationsPath) {
   CHECK_EQ_STR(v, "10.0 s");
   sensationValue("Half'n'Half", -30, v, sizeof(v));
   CHECK_EQ_STR(v, "-30%, out faster");
+  const struct { const char *pattern; int x; const char *shown; } NEW[] = {
+      {"Random", 0, "60-100%"}, {"Random", -100, "100%"}, {"Random", 100, "20-100%"}, {"Echo", 100, "65%"}, {"Black Hole", 0, "7 steps"},
+      {"Teleport", 0, "22%"}, {"Pinball", -100, "35%"}, {"Heartbeat", 100, "1.40 s"}};
+  for (const auto &n : NEW) {
+    sensationValue(n.pattern, n.x, v, sizeof(v));
+    CHECK_EQ_STR(v, n.shown);
+  }
   // Every pattern of the OSSM has a name for it
   for (const std::string &p : split(T_PATTERN_OPTIONS, '\n')) CHECK(strcmp(sensationName(p.c_str()), "Sensation") != 0);
 

@@ -9,6 +9,7 @@
 #include "ossm_link.h"
 #include "ost_link.h"
 #include "ost_state.h"
+#include "page_code.h"
 
 static const unsigned long OPEN_TIMEOUT_MS = 10 * 60 * 1000;
 static const int MAX_WRONG_CODES = 5;
@@ -39,13 +40,6 @@ p,li{color:#aaa;font-size:14px;line-height:1.5}b{color:#eee}#s{color:#eee;font-s
 try{const r=await fetch("/connect",{method:"POST",headers:{"X-Pair-Code":c.value,"Content-Type":"text/plain"},body:l.value});
 s.textContent=await r.text();if(r.ok)l.value=""}catch{s.textContent="The remote did not answer. Is its screen still open?"}g.disabled=false}</script></body></html>)";
 
-static bool codeMatches(const String &given) {
-  if (given.length() != 6 || code[0] == '\0') return false;
-  uint8_t diff = 0;
-  for (int i = 0; i < 6; i++) diff |= given[i] ^ code[i];
-  return diff == 0;
-}
-
 static void answer(int status, const char *text) {
   strlcpy(result, text, sizeof(result));
   server.send(status, "text/plain; charset=utf-8", text);
@@ -68,7 +62,7 @@ const char *pairingConnect(const char *link, bool *connected) {
 }
 
 static void handleConnect() {
-  if (!codeMatches(server.header("X-Pair-Code"))) {
+  if (!codeMatches(server.header("X-Pair-Code"), code)) {
     wrongCodes++;
     answer(403, "Wrong code");
     return;

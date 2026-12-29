@@ -8,6 +8,7 @@
 
 #include "home_wifi.h"
 #include "ossm_ws.h"
+#include "remote_update.h"
 #include "update_image.h"
 
 static const char *REPO = "https://github.com/kinkyGameIndustry/ossm-next-gen/releases/";
@@ -42,22 +43,6 @@ void ossmUpdateView(OssmUpdateView *out) {
 
 bool ossmUpdateBusy() { return running && installing; }
 
-static const char *findLatest() {
-  WiFiClientSecure client;
-  client.setCACertBundle(CERTS);
-  HTTPClient http;
-  http.setTimeout(10000);
-  http.setUserAgent("OSSM-M5-Remote");
-  if (!http.begin(client, String(REPO) + "latest")) return "Could not reach GitHub";
-  const char *headers[] = {"Location"};
-  http.collectHeaders(headers, 1);
-  int status = http.sendRequest("HEAD");
-  String location = http.header("Location");
-  http.end();
-  if (status <= 0) return "Could not reach GitHub";
-  return updateTagFromLocation(location.c_str(), tag, sizeof(tag)) ? nullptr : "No release found on GitHub";
-}
-
 // A file of the release into `out`; its size, or 0.
 static size_t fetch(const char *file, uint8_t *out, size_t room, bool showProgress) {
   WiFiClientSecure client;
@@ -90,7 +75,7 @@ static void checkTask(void *) {
   TorqueView ossm;
   ossmWsView(&ossm);
   char text[sizeof(view.text)];
-  const char *error = findLatest();
+  const char *error = updateFindLatest(REPO, tag, sizeof(tag));
   if (error) {
     set(Phase::Idle, error);
   } else {

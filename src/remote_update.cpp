@@ -13,9 +13,12 @@
 
 #include "espnow_link.h"
 #include "home_wifi.h"
+#include "page_code.h"
 #include "update_image.h"
 
-static const char *REPO = "kinkyGameIndustry/OSSM-M5-Remote-next-gen";
+#define REPO_NAME "kinkyGameIndustry/OSSM-M5-Remote-next-gen"
+static const char *REPO = REPO_NAME;
+static const char *RELEASES = "https://github.com/" REPO_NAME "/releases/";
 static const unsigned long CONFIRM_MS = 20000;
 static const unsigned long OPEN_TIMEOUT_MS = 10 * 60 * 1000;
 static const unsigned long STALL_MS = 15000;
@@ -145,13 +148,13 @@ static void restartSoon() {
 
 // ---- From GitHub ----
 
-static const char *findLatest(char *tag, size_t size) {
+const char *updateFindLatest(const char *releases, char *tag, size_t size) {
   WiFiClientSecure client;
   client.setCACertBundle(CERTS);
   HTTPClient http;
   http.setTimeout(10000);
   http.setUserAgent("OSSM-M5-Remote");
-  if (!http.begin(client, String("https://github.com/") + REPO + "/releases/latest")) return "Could not reach GitHub";
+  if (!http.begin(client, String(releases) + "latest")) return "Could not reach GitHub";
   const char *headers[] = {"Location"};
   http.collectHeaders(headers, 1);
   int status = http.sendRequest("HEAD");
@@ -163,7 +166,7 @@ static const char *findLatest(char *tag, size_t size) {
 
 static void checkTask(void *) {
   char tag[sizeof(latestTag)] = "";
-  const char *error = findLatest(tag, sizeof(tag));
+  const char *error = updateFindLatest(RELEASES, tag, sizeof(tag));
   char message[96];
   if (error) {
     set(RemoteUpdateState::Failed, error);
@@ -327,13 +330,6 @@ static bool uploadStarted = false;  // this request may write
 static bool uploadDone = false;
 static size_t uploadSize = 0;
 
-static bool codeMatches(const String &given) {
-  if (given.length() != 6 || code[0] == '\0') return false;
-  uint8_t diff = 0;
-  for (int i = 0; i < 6; i++) diff |= given[i] ^ code[i];
-  return diff == 0;
-}
-
 static void failUpload(const char *error) {
   Update.abort();
   uploadStarted = false;
@@ -347,7 +343,7 @@ static void handleUploadData() {
     case UPLOAD_FILE_START:
       if (uploadStarted || uploadDone) return;  // only one file per request
       uploadError = nullptr;
-      if (!codeMatches(server.header("X-Update-Code"))) {
+      if (!codeMatches(server.header("X-Update-Code"), code)) {
         wrongCodes++;
         uploadError = "Wrong code";
         return;

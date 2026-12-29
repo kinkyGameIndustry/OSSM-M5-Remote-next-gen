@@ -14,8 +14,9 @@ BUILD=tools/render-ui/build
 mkdir -p "$BUILD/obj" "$BUILD/frames" "$OUT"
 rm -f "$BUILD"/frames/*.rgb565 "$BUILD"/obj/src_* "$BUILD"/obj/tools_*
 
-FLAGS=(-O1 -w -DLV_CONF_INCLUDE_SIMPLE -Isrc -I"$LVGL" -I"$LVGL/src" -I"$LVGL/../ArduinoJson/src")
-for f in $(find "$LVGL/src" -name '*.c') src/ui/ui.c src/ui/ui_helpers.c src/ui/image50x50.c src/overlay.cpp \
+python3 scripts/compact_fonts.py "$LVGL" "$BUILD"
+FLAGS=(-I"$BUILD" -O1 -w -DLV_CONF_INCLUDE_SIMPLE -Isrc -I"$LVGL" -I"$LVGL/src" -I"$LVGL/../ArduinoJson/src")
+for f in $(find "$LVGL/src" -name '*.c') src/ui/ui.c src/ui/compact_fonts.c src/ui/ui_helpers.c src/ui/image50x50.c src/overlay.cpp \
          src/pages.cpp src/wifi_flow.cpp src/app_access.cpp src/ossm_name.cpp src/device_link.cpp src/boot_animation.cpp src/power_off.cpp src/ost_state.cpp src/sensation.cpp tools/render-ui/harness.cpp; do
   obj="$BUILD/obj/$(echo "$f" | tr '/.' '__').o"
   compiler=cc; [[ "$f" == *.cpp ]] && compiler="c++ -std=c++17"

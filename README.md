@@ -229,7 +229,7 @@ The images are rendered from the remote's own UI code, so they match the device
 | | |
 |---|---|
 | <img src="image/ux-2.7.6/00b-menu.png" width="320"> | Press the left knob on Control. Every tile shows its current value. |
-| <img src="image/wifi/01c-patterns.png" width="320"> | **Patterns**: the list comes from the machine itself. Until the remote has talked to it over Bluetooth, its own copy of the same list is shown. |
+| <img src="image/wifi/01c-patterns.png" width="320"> | **Patterns**: the list comes from the machine itself. Until the remote has talked to it over Bluetooth, its own copy of the same list is shown. The six newest patterns (Random, Echo, Black Hole, Teleport, Pinball and Heartbeat) are marked *Experimental* and need OSSM firmware that has them. |
 | <img src="image/wifi/01i-pattern-preview.png" width="320"> | Hold a pattern for 1.2 seconds or pause for 1.2 seconds after turning the right knob. The dot follows a five-second example recorded at 75% depth, 55% stroke, 45% speed and neutral sensation. Previewing sends no command. Swipe left for the next preview or right for the previous one, or turn the right knob. Browsing wraps around. Press Back to return to the list or Select (right knob) to choose the displayed pattern. Patterns without a recording still work with a short tap. |
 
 ### 🆕 Torque
